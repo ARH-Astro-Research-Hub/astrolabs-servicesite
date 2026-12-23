@@ -1,0 +1,53 @@
+{
+  "timeUtc": "1992-10-25T09:00:00.0000000Z",
+  "julianDayTt": 2448920.875685,
+  "frame": "Ecliptic",
+  "coordinates": "Spherical",
+  "center": "Geocentric",
+  "epoch": "OfDate",
+  "zodiac": "Tropical",
+  "ayanamsa": null,
+  "geometric": false,
+  "positions": [
+    {
+      "object": "Sun",
+      "source": "Moshier",
+      "distanceAu": 0.9942146641732409,
+      "distanceAuPerDay": -0.00026987887404652215,
+      "longitudeDegrees": 212.20328482968605,
+      "latitudeDegrees": -6.408525617994352e-05,
+      "longitudeDegreesPerDay": 0.9974512918939419,
+      "latitudeDegreesPerDay": 2.9751011640582392e-05
+    },
+    {
+      "object": "Uranus",
+      "source": "Moshier",
+      "distanceAu": 19.840397101419345,
+      "distanceAuPerDay": 0.016398595706497054,
+      "longitudeDegrees": 284.48779972131655,
+      "latitudeDegrees": -0.4176734655835799,
+      "longitudeDegreesPerDay": 0.027010560137222892,
+      "latitudeDegreesPerDay": 0.00023705304573595228
+    },
+    {
+      "object": "Neptune",
+      "source": "Moshier",
+      "distanceAu": 30.444939455728374,
+      "distanceAuPerDay": 0.01647427519296174,
+      "longitudeDegrees": 286.3921804993955,
+      "latitudeDegrees": 0.7002905700496441,
+      "longitudeDegreesPerDay": 0.015168171343530702,
+      "latitudeDegreesPerDay": -0.0005261279722103878
+    },
+    {
+      "object": "Pluto",
+      "source": "Moshier",
+      "distanceAu": 30.616355834788678,
+      "distanceAuPerDay": 0.00556197209944373,
+      "longitudeDegrees": 232.05116425454534,
+      "latitudeDegrees": 14.136468986364246,
+      "longitudeDegreesPerDay": 0.03830931380025656,
+      "latitudeDegreesPerDay": -0.003602323597172536
+    }
+  ]
+}

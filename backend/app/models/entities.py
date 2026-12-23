@@ -1,0 +1,73 @@
+from datetime import datetime
+from uuid import UUID, uuid4
+
+from sqlalchemy import DateTime, ForeignKey, String, UniqueConstraint, func
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    """Owner of saved profiles and account credentials."""
+
+    __tablename__ = "users"
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class ChartCalculation(Base):
+    __tablename__ = "chart_calculations"
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    input_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    birth_inputs: Mapped[dict] = mapped_column(JSONB)
+    ayanamsa: Mapped[str] = mapped_column(String(64))
+    lagna: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    planets: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    houses: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    dasha_tree: Mapped[list | None] = mapped_column(JSONB, nullable=True)
+    bav: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    sav: Mapped[list | None] = mapped_column(JSONB, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class Profile(Base):
+    __tablename__ = "profiles"
+    __table_args__ = (UniqueConstraint("user_id", "name"),)
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(200))
+    calculation_id: Mapped[UUID] = mapped_column(
+        ForeignKey("chart_calculations.id", ondelete="RESTRICT"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class Credential(Base):
+    __tablename__ = "credentials"
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    email: Mapped[str] = mapped_column(String(254), unique=True)
+    password_hash: Mapped[str] = mapped_column(String(255))
+    failures: Mapped[int] = mapped_column(default=0, server_default="0")
+    blocked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class LoginSession(Base):
+    __tablename__ = "login_sessions"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)

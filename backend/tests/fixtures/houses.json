@@ -1,0 +1,150 @@
+{
+  "AllPlanetsInBadAspectToHouse": [],
+  "ArudhaOfHouse": "House11",
+  "BeneficPlanetsAspectingHouse": [],
+  "HouseAkshavedamshaD45Sign": {
+    "Name": "Virgo",
+    "DegreesIn": {
+      "DegreeMinuteSecond": "23\u00b0 7' 30",
+      "TotalDegrees": "23.125"
+    }
+  },
+  "HouseBhamshaD27Sign": {
+    "Name": "Scorpio",
+    "DegreesIn": {
+      "DegreeMinuteSecond": "1\u00b0 52' 30",
+      "TotalDegrees": "1.875"
+    }
+  },
+  "HouseBhavaChalitSign": {
+    "Name": "Aquarius",
+    "DegreesIn": {
+      "DegreeMinuteSecond": "1\u00b0 10' 50",
+      "TotalDegrees": "1.1805555555555556"
+    }
+  },
+  "HouseChaturthamshaD4Sign": {
+    "Name": "Aquarius",
+    "DegreesIn": {
+      "DegreeMinuteSecond": "4\u00b0 43' 20",
+      "TotalDegrees": "4.722222222222222"
+    }
+  },
+  "HouseChaturvimshamshaD24Sign": {
+    "Name": "Leo",
+    "DegreesIn": {
+      "DegreeMinuteSecond": "28\u00b0 20' 0",
+      "TotalDegrees": "28.333333333333332"
+    }
+  },
+  "HouseConstellation": "Dhanishta - 3",
+  "HouseConstellationLord": {
+    "Name": "Mars"
+  },
+  "HouseDashamamshaD10Sign": {
+    "Name": "Aquarius",
+    "DegreesIn": {
+      "DegreeMinuteSecond": "11\u00b0 48' 20",
+      "TotalDegrees": "11.805555555555555"
+    }
+  },
+  "HouseDrekkanaD3Sign": {
+    "Name": "Aquarius",
+    "DegreesIn": {
+      "DegreeMinuteSecond": "3\u00b0 32' 30",
+      "TotalDegrees": "3.5416666666666665"
+    }
+  },
+  "HouseDwadashamshaD12Sign": {
+    "Name": "Aquarius",
+    "DegreesIn": {
+      "DegreeMinuteSecond": "14\u00b0 10' 0",
+      "TotalDegrees": "14.166666666666666"
+    }
+  },
+  "HouseHoraD2Sign": {
+    "Name": "Leo",
+    "DegreesIn": {
+      "DegreeMinuteSecond": "2\u00b0 21' 40",
+      "TotalDegrees": "2.361111111111111"
+    }
+  },
+  "HouseKhavedamshaD40Sign": {
+    "Name": "Taurus",
+    "DegreesIn": {
+      "DegreeMinuteSecond": "17\u00b0 13' 20",
+      "TotalDegrees": "17.22222222222222"
+    }
+  },
+  "HouseLongitude": "Begin:287.6706, Middle:301.1806, End:317.6706",
+  "HouseNatureScore": "2.7463643190847122",
+  "HouseNavamshaD9Sign": {
+    "Name": "Libra",
+    "DegreesIn": {
+      "DegreeMinuteSecond": "10\u00b0 37' 30",
+      "TotalDegrees": "10.625"
+    }
+  },
+  "HouseRasiSign": {
+    "Name": "Aquarius",
+    "DegreesIn": {
+      "DegreeMinuteSecond": "1\u00b0 10' 50",
+      "TotalDegrees": "1.1805555555555556"
+    }
+  },
+  "HouseSaptamshaD7Sign": {
+    "Name": "Aquarius",
+    "DegreesIn": {
+      "DegreeMinuteSecond": "8\u00b0 15' 50",
+      "TotalDegrees": "8.26388888888889"
+    }
+  },
+  "HouseShashtyamshaD60Sign": {
+    "Name": "Aries",
+    "DegreesIn": {
+      "DegreeMinuteSecond": "10\u00b0 49' 59",
+      "TotalDegrees": "10.833055555555555"
+    }
+  },
+  "HouseShodashamshaD16Sign": {
+    "Name": "Leo",
+    "DegreesIn": {
+      "DegreeMinuteSecond": "18\u00b0 53' 20",
+      "TotalDegrees": "18.88888888888889"
+    }
+  },
+  "HouseSignName": "Aquarius",
+  "HouseStrength": "561.2111805555555",
+  "HouseStrengthCategory": "Strong",
+  "HouseTrimshamshaD30Sign": {
+    "Name": "Scorpio",
+    "DegreesIn": {
+      "DegreeMinuteSecond": "5\u00b0 24' 59",
+      "TotalDegrees": "5.416388888888889"
+    }
+  },
+  "HouseVimshamshaD20Sign": {
+    "Name": "Sagittarius",
+    "DegreesIn": {
+      "DegreeMinuteSecond": "23\u00b0 36' 40",
+      "TotalDegrees": "23.61111111111111"
+    }
+  },
+  "IsBeneficPlanetAspectHouse": "False",
+  "IsBeneficPlanetInHouse": "False",
+  "IsHarmfulPlanetAspectingHouse": "False",
+  "IsHouseStrongInShadbala": "True",
+  "IsHouseWeakInShadbala": "False",
+  "IsMaleficPlanetAspectHouse": "False",
+  "IsMaleficPlanetInHouse": "False",
+  "IsPlanetInBadAspectToHouse": "False",
+  "LordOfHouse": {
+    "Name": "Saturn"
+  },
+  "PhysicallyHarmfulPlanetsAspectingHouse": [],
+  "PlanetsAspectingHouse": [],
+  "PlanetsInHouseBasedOnLongitudes": [
+    "Saturn"
+  ],
+  "PlanetsInHouseBasedOnSign": []
+}
