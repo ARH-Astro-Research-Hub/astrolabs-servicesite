@@ -12,10 +12,12 @@ from app.services.vedastro_client import (
     Calculate,
     PlanetName,
     birth_moment,
+    provider_calculation,
     sdk_call,
 )
 
 
+@provider_calculation
 def calculate_ashtakavarga(birth):
     moment = birth_moment(birth)
     bav = sdk_call(Calculate.BhinnashtakavargaChart, moment)
@@ -26,6 +28,7 @@ def calculate_ashtakavarga(birth):
         raise AstrologyUnavailable from exc
 
 
+@provider_calculation
 def calculate_dasha(birth):
     try:
         return parse_dasha(
@@ -37,6 +40,7 @@ def calculate_dasha(birth):
         raise AstrologyUnavailable from exc
 
 
+@provider_calculation
 def calculate_birthchart(birth, ashtakavarga=None, *, dasha=None):
     moment = birth_moment(birth)
     try:

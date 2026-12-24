@@ -61,6 +61,12 @@ class PlanetPosition(LagnaData):
     house: SignNumber
     is_retrograde: bool
     longitude_speed_deg_per_day: FiniteFloat | None = None
+    equatorial_declination_deg: float | None = Field(
+        default=None,
+        ge=-90,
+        le=90,
+        description="VedAstro AllPlanetData.PlanetDeclination, in degrees.",
+    )
 
 
 class HouseData(BaseModel):

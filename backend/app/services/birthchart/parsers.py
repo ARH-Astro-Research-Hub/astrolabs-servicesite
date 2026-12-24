@@ -9,6 +9,7 @@ from app.models.chart import (
     PlanetPosition,
 )
 
+
 def lagna_from_longitude(longitude):
     lon = float(longitude)
     if not 0 <= lon < 360:
@@ -22,6 +23,18 @@ def lagna_from_longitude(longitude):
         nakshatra=position.nakshatra,
         pada=position.pada,
     )
+
+
+def _parse_declination(data):
+    value = data.get("PlanetDeclination")
+    if isinstance(value, (str, int, float)) and not isinstance(value, bool):
+        try:
+            degrees = float(value)
+        except (ValueError, OverflowError):
+            return None
+        if -90 <= degrees <= 90:
+            return degrees
+    return None
 
 
 def parse_planet(name, data):
@@ -48,6 +61,7 @@ def parse_planet(name, data):
         house=int(data["HousePlanetOccupiesBasedOnSign"].removeprefix("House")),
         is_retrograde=data["IsPlanetRetrograde"] in ("True", True),
         longitude_speed_deg_per_day=data.get("PlanetSpeed"),
+        equatorial_declination_deg=_parse_declination(data),
     )
 
 
