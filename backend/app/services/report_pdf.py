@@ -10,7 +10,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import Paragraph, SimpleDocTemplate
 
-from app.models.report import NatalOverview
+from app.models.report import ReportResponse
 
 pdfmetrics.registerFont(
     TTFont("AstraText", str(Path(reportlab.__file__).parent / "fonts/Vera.ttf"))
@@ -23,7 +23,7 @@ SECTIONS = {
 }
 
 
-def natal_pdf(label: str, report: NatalOverview) -> bytes:
+def natal_pdf(label: str, document: ReportResponse) -> bytes:
     stream = BytesIO()
     doc = SimpleDocTemplate(
         stream,
@@ -56,11 +56,18 @@ def natal_pdf(label: str, report: NatalOverview) -> bytes:
         Paragraph("Natal overview", title),
         Paragraph(escape(label) + " · AI report", body),
     ]
+    evidence = {item.id: item for item in document.evidence}
+    citations = document.section_evidence.model_dump()
     for field, name in SECTIONS.items():
         story.append(Paragraph(name, heading))
         story.append(
-            Paragraph(escape(getattr(report, field)).replace("\n", "<br/>"), body)
+            Paragraph(escape(getattr(document.report, field)).replace("\n", "<br/>"), body)
         )
+        for evidence_id in citations[field]:
+            item = evidence[evidence_id]
+            story.append(
+                Paragraph(f"<b>{escape(item.label)}</b> — {escape(item.detail)}", body)
+            )
 
     def frame(canvas, document):
         width, height = A4

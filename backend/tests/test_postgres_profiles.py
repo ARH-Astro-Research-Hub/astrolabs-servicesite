@@ -25,10 +25,9 @@ def test_dasha_profiles_and_reports_share_calculation(monkeypatch):
         "email": f"{uuid4()}@example.com",
         "password": "a test password for ASTRA",
     }
-    monkeypatch.setenv("REPORT_PROVIDER", "grok")
-    monkeypatch.setenv("XAI_API_KEY", "test-key")
-    monkeypatch.setenv("GROQ_API_KEY", "test-groq-key")
-    monkeypatch.delenv("GROQ_MODEL", raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setenv("OPENAI_MODEL", "test-model")
+    monkeypatch.setenv("VEDASTRO_MIN_INTERVAL_SECONDS", "0")
     birth = {**PAYLOAD, "birth_date": "1992-10-26"}
     responses = {
         "AllPlanetData": "planets",
@@ -49,42 +48,24 @@ def test_dasha_profiles_and_reports_share_calculation(monkeypatch):
         method = url.rsplit("/", 1)[-1]
         calls.append(method)
         response = Mock()
-        if method in {"responses", "completions"}:
+        if method == "responses":
+            assert url == "https://api.openai.com/v1/responses"
             request = kwargs["json"]
-            if method == "responses":
-                assert request["store"] is False
-                payload = request["input"][1]["content"]
-            else:
-                assert url == "https://api.groq.com/openai/v1/chat/completions"
-                assert kwargs["headers"]["Authorization"] == "Bearer test-groq-key"
-                assert request["model"] == "openai/gpt-oss-120b"
-                schema = request["response_format"]["json_schema"]
-                assert schema["strict"] is True
-                assert set(schema["schema"]["required"]) == set(report_fields)
-                payload = request["messages"][1]["content"]
-            context = json.loads(payload)
-            assert set(context) == {
-                "ayanamsa",
-                "lagna",
-                "planets",
-                "houses",
-                "dasha_tree",
-                "bav",
-                "sav",
-            }
+            assert request["store"] is False
+            assert request["model"] == "test-model"
+            assert request["text"]["format"]["strict"] is True
+            payload = request["input"][1]["content"]
             assert "1992-10-25" not in payload
+            assert "1992-10-26" not in payload
             assert "Private label" not in payload
-            if method == "completions":
-                response.json.return_value = {
-                    "model": "openai/gpt-oss-120b",
-                    "choices": [
-                        {
-                            "finish_reason": "stop",
-                            "message": {"content": json.dumps(report_fields)},
-                        }
-                    ],
-                }
-                return response
+            context = json.loads(payload)
+            document = {
+                "report": report_fields,
+                "section_evidence": {
+                    section: ids[:1]
+                    for section, ids in context["allowed_evidence_by_section"].items()
+                },
+            }
             response.json.return_value = {
                 "status": "completed",
                 "output": [
@@ -92,7 +73,7 @@ def test_dasha_profiles_and_reports_share_calculation(monkeypatch):
                         "type": "message",
                         "role": "assistant",
                         "content": [
-                            {"type": "output_text", "text": json.dumps(report_fields)}
+                            {"type": "output_text", "text": json.dumps(document)}
                         ],
                     }
                 ],
@@ -192,25 +173,15 @@ def test_dasha_profiles_and_reports_share_calculation(monkeypatch):
                 report = client.post("/api/v1/reports", json=request)
                 assert report.status_code == 200, report.text
                 assert report.json()["report"] == report_fields
-                pdf = client.post("/api/v1/reports/pdf", json=request)
+                report_id = report.json()["report_id"]
+                pdf = client.post(
+                    "/api/v1/reports/pdf", json={**request, "report_id": report_id}
+                )
                 assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF-")
                 assert pdf.headers["content-type"] == "application/pdf"
                 assert "attachment" in pdf.headers["content-disposition"]
-                monkeypatch.setenv("REPORT_PROVIDER", "groq")
-                groq_report = client.post("/api/v1/reports", json=request)
-                assert groq_report.status_code == 200, groq_report.text
-                assert groq_report.json()["model"] == "openai/gpt-oss-120b"
-                assert groq_report.json()["report"] == report_fields
-                groq_pdf = client.post("/api/v1/reports/pdf", json=request)
-                assert groq_pdf.status_code == 200 and groq_pdf.content.startswith(
-                    b"%PDF-"
-                )
-                assert calls[15:] == [
-                    "responses",
-                    "responses",
-                    "completions",
-                    "completions",
-                ]
+                assert client.post("/api/v1/reports/pdf", json=request).status_code == 200
+                assert calls[15:] == ["responses"]
         finally:
             app.dependency_overrides.pop(get_session, None)
             transaction.rollback()

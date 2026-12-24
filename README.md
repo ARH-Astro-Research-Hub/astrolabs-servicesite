@@ -88,7 +88,7 @@ and https://render.com/docs/free#free-postgres.
 | GET | `/api/v1/profiles` | List profiles | Profile summaries, newest first |
 | GET | `/api/v1/profiles/{profile_id}` | Get profile | Profile and cached chart |
 | POST | `/api/v1/reports` | Create report | AI natal overview |
-| POST | `/api/v1/reports/pdf` | Download free report | PDF attachment for the selected profile |
+| POST | `/api/v1/reports/pdf` | Download report | PDF attachment for the selected profile and optional report ID |
 
 The astrology endpoints accept the same birth details. Per-planet BAV supports Sun, Moon, Mars,
 Mercury, Jupiter, Venus, and Saturn; Rahu and Ketu are rejected.
@@ -141,17 +141,27 @@ Dasha, Ashtakavarga, and full charts share one calculation row per input hash.
 A request can populate the Dasha or Ashtakavarga section independently.
 Saving a profile completes any missing sections before committing the profile.
 
-Configure reports in the private `backend/.env` and restart the backend after
-editing the file. The default provider is xAI Grok. For Grok, set `XAI_API_KEY`
-and optionally `XAI_MODEL` (default `grok-4.7`). For Groq, set
-`REPORT_PROVIDER=groq` and `GROQ_API_KEY`, with optional `GROQ_MODEL`
-(default `openai/gpt-oss-120b`).
+Set both `OPENAI_API_KEY` and `OPENAI_MODEL` in the private `backend/.env`
+after runtime usage is approved. Choose a model supporting Structured Outputs
+on the OpenAI Responses API and restart the backend after changing settings.
+The API sends selected chart evidence and relative Dasha ages with `store: false`.
+The generation request excludes profile identifiers, labels, exact birth times,
+coordinates, and the nested Dasha tree.
+[OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs)
+
 Send `{"profile_id":"<saved profile UUID>","report_type":"natal_overview"}`
-to `POST /api/v1/reports`. The response contains four structured text sections
-covering the chart overview, planetary themes, Dasha, and Ashtakavarga.
-The report request sends derived chart data and relative Dasha timing to the
-configured provider. For xAI requests, response storage is disabled. The app
-returns reports synchronously.
+to `POST /api/v1/reports`. The synchronous response includes four text sections,
+`report_id`, chart `evidence`, and `section_evidence` links. Send that same
+payload with the returned `report_id` to `POST /api/v1/reports/pdf` to download
+the same document. An unavailable or expired ID returns 404. A legacy PDF
+request without an ID can generate a report when a cached document is unavailable.
+
+The private beta uses one worker and an in-memory cache. Reports expire 30
+minutes after generation and may be evicted earlier at 64 entries or lost on
+restart. Cache hits reuse the existing document. New attempts, including
+failures, are capped at four per owner and 24 globally in a rolling hour, with
+at most four simultaneous generations in that process. Limits and cache
+contents reset on process restart.
 
 ## SDK compatibility and call counts
 
