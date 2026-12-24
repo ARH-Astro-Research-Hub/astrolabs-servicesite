@@ -9,60 +9,10 @@ import {
   type Profile,
   type Saved,
 } from "./api";
-import { Icon, Orbits } from "./icons";
+import { Icon } from "./icons";
 import { BirthChart, DashaTimeline, Ashtakavarga } from "./readings";
 import { ProfileForm } from "./profile-form";
-
-function Report({ profile }: { profile: Profile }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  async function download() {
-    setBusy(true);
-    setError("");
-    try {
-      const res = await api("reports/pdf", {
-        profile_id: profile.profile_id,
-        report_type: "natal_overview",
-      });
-      const url = URL.createObjectURL(await res.blob());
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "ASTRA - " + profile.label + " - Natal overview.pdf";
-      document.body.append(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <aside className="report">
-      <Orbits />
-      <h2>
-        Natal
-        <br />
-        overview
-      </h2>
-      <p>AI report for this profile</p>
-      <button className="primary" onClick={download} disabled={busy}>
-        <Icon name="download" />
-        {busy
-          ? "Preparing your report…"
-          : error
-            ? "Try again"
-            : "Download free report"}
-      </button>
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
-    </aside>
-  );
-}
+import { Report } from "./report";
 
 export function Workspace({
   slug,

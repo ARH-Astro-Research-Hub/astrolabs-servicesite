@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { type Chart, type Period, type Saved } from "./api";
+import { type Chart, type Period, type Planet, type Saved } from "./api";
 import { Icon } from "./icons";
 
 const signs = [
@@ -54,10 +54,107 @@ const date = (value: string) =>
 const isCurrent = (p: Period) =>
   Date.parse(p.start) <= Date.now() && Date.now() < Date.parse(p.end);
 
+const chartBodies = (chart: Chart) =>
+  bodies
+    .map((name) => chart.planets?.[name])
+    .filter((p): p is Planet => !!p);
+
+/** South Indian D1 grid built only from the saved chart's sign placements. */
+export function RashiGrid({ chart }: { chart: Chart }) {
+  const planets = chartBodies(chart);
+  return (
+    <div
+      className="sign-chart"
+      role="group"
+      aria-label="South Indian birth chart"
+    >
+      <div className="chart-center">
+        <span>Ascendant</span>
+        <strong>{chart.lagna.rashi}</strong>
+        <small>{degree(chart.lagna.degree_in_rashi)}</small>
+      </div>
+      {signs.map((sign, i) => {
+        const here = planets.filter((p) => p.rashi === sign);
+        return (
+          <div
+            key={sign}
+            className={"sign-cell " + (sign === chart.lagna.rashi ? "asc" : "")}
+            style={{ gridRow: signCells[i][0], gridColumn: signCells[i][1] }}
+          >
+            <small aria-hidden="true">{sign.slice(0, 3)}</small>
+            <span aria-hidden="true">
+              {here.map((p) => p.name.slice(0, 2)).join(" · ")}
+            </span>
+            <span className="sr-only">
+              {sign +
+                (sign === chart.lagna.rashi ? ", ascendant" : "") +
+                (here.length
+                  ? ": " + here.map((p) => p.name).join(", ")
+                  : ": no planets")}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Current Vimshottari periods read from the saved dasha tree (no new math). */
+export function CurrentDasha({ periods }: { periods: Period[] }) {
+  const major = periods.find(isCurrent);
+  const minor = major?.sub_periods.find(isCurrent);
+  const third = minor?.sub_periods.find(isCurrent);
+  const rows = [
+    ["Mahadasha", major],
+    ["Antardasha", minor],
+    ["Pratyantardasha", third],
+  ] as const;
+  if (!major)
+    return <p className="muted">Today falls outside this saved timeline.</p>;
+  return (
+    <dl className="dasha-now">
+      {rows.map(
+        ([label, p]) =>
+          p && (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>
+                <strong>{p.planet}</strong>
+                <small>
+                  {date(p.start)} – {date(p.end)}
+                </small>
+              </dd>
+            </div>
+          ),
+      )}
+    </dl>
+  );
+}
+
+/** Sarvashtakavarga bindus per sign, exactly as saved. */
+export function SavBars({ sav }: { sav: number[] }) {
+  if (sav.length !== 12)
+    return <p className="muted">Sarvashtakavarga is unavailable.</p>;
+  const scale = Math.max(...sav, 1);
+  return (
+    <ol className="scores" aria-label="Sarvashtakavarga bindus by sign">
+      {signs.map((s, i) => (
+        <li key={s}>
+          <span>{s}</span>
+          <div className="track" aria-hidden="true">
+            <i style={{ width: (100 * sav[i]) / scale + "%" }} />
+          </div>
+          <strong>{sav[i]}</strong>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export function BirthChart({ saved }: { saved: Saved }) {
   const { data: chart, ayanamsa } = saved.chart;
   const [showHouses, setShowHouses] = useState(false);
-  const planets = bodies.map((name) => chart.planets[name]);
+  const planets = chartBodies(chart);
   return (
     <div className="reading-grid">
       <section className="chart-panel">
@@ -65,30 +162,7 @@ export function BirthChart({ saved }: { saved: Saved }) {
           <h2>Rashi chart</h2>
           <span>D1 · {ayanamsa}</span>
         </div>
-        <div className="sign-chart" aria-label="South Indian birth chart">
-          <div className="chart-center">
-            <span>Ascendant</span>
-            <strong>{chart.lagna.rashi}</strong>
-            <small>{degree(chart.lagna.degree_in_rashi)}</small>
-          </div>
-          {signs.map((sign, i) => (
-            <div
-              key={sign}
-              className={
-                "sign-cell " + (sign === chart.lagna.rashi ? "asc" : "")
-              }
-              style={{ gridRow: signCells[i][0], gridColumn: signCells[i][1] }}
-            >
-              <small>{sign.slice(0, 3)}</small>
-              <span>
-                {planets
-                  .filter((p) => p.rashi === sign)
-                  .map((p) => p.name.slice(0, 2))
-                  .join(" · ")}
-              </span>
-            </div>
-          ))}
-        </div>
+        <RashiGrid chart={chart} />
         <div className="chart-note">
           <span>Rising nakshatra</span>
           <strong>
