@@ -33,7 +33,7 @@
       "id": "A2",
       "agent": "codex",
       "title": "OpenAI grounded natal report",
-      "approved": false,
+      "approved": true,
       "depends_on": [
         "A1",
         "B1"
@@ -44,16 +44,20 @@
         "backend/app/controllers/reports/",
         "backend/tests/test_reports.py",
         "backend/.env.example",
-        "docs/handoffs/A2.md"
+        "docs/handoffs/A2.md",
+        "backend/app/models/report.py",
+        "backend/tests/test_postgres_profiles.py",
+        "backend/tests/test_birthchart.py",
+        "README.md"
       ]
     },
     {
       "id": "B2",
       "agent": "claude",
       "title": "Minimal web report reader",
-      "approved": false,
+      "approved": true,
       "depends_on": [
-        "A2"
+        "B1"
       ],
       "paths": [
         "frontend/app/",
