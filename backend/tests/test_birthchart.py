@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,7 +13,7 @@ from app import config
 from app.database import get_session
 from app.main import app
 from app.models.entities import Base
-from app.repositories.charts import input_hash
+from app.repositories.charts import canonical_inputs, input_hash
 from app.schemas import BirthChartRequest
 from app.services.birthchart import cache
 from app.services.birthchart.parsers import (
@@ -35,6 +35,12 @@ def sample(name):
 def test_real_response_parsers():
     planet = parse_planet("Sun", sample("planets"))
     assert planet.rashi == "Libra" and planet.pada == 1 and not planet.is_retrograde
+    assert planet.position.nakshatra_lord == "Rahu"
+    assert planet.position.rashi_lord == "Venus"
+    assert planet.position.degree_in_nakshatra == pytest.approx(1.77555555555557)
+    assert planet.legacy_placement_matches_longitude
+    assert not planet.model_copy(update={"pada": 2}).legacy_placement_matches_longitude
+    assert planet.longitude_speed_deg_per_day == pytest.approx(0.9974512918939419)
     lagna, houses = parse_houses(sample("house_longitudes"), {"Sun": planet})
     assert lagna.rashi == "Aquarius" and houses[9].planets == ["Sun"]
     assert len(houses) == 12 and houses[1].lord == "Saturn"
@@ -71,6 +77,46 @@ def test_bulk_orchestration():
     assert len(chart.bav) == 7
     assert all(name not in {"Uranus", "Neptune", "Pluto"} for name in chart.bav)
     assert post.call_count == 15
+    birth = BirthChartRequest(**PAYLOAD)
+    assert chart.planets["Uranus"].longitude_speed_deg_per_day is not None
+    row = SimpleNamespace(
+        **dict.fromkeys(cache.CHART_SECTIONS),
+        input_hash="cached",
+        ayanamsa="Lahiri",
+        birth_inputs=canonical_inputs(birth, "Lahiri"),
+    )
+    with patch.object(cache, "calculate_birthchart", return_value=chart):
+        cache.ensure_full_chart(row, birth)
+    assert cache.read_chart(row) == chart
+    for position in row.planets.values():
+        # Version 2 rows written before A0 have only the legacy position fields.
+        position.pop("longitude_speed_deg_per_day")
+        assert "position" not in position
+    with patch.object(cache, "calculate_birthchart") as calculate:
+        legacy = cache.ensure_full_chart(row, birth)
+    calculate.assert_not_called()
+    assert legacy.calculation_metadata == chart.calculation_metadata
+    assert legacy.planets["Sun"].position == chart.planets["Sun"].position
+    assert legacy.planets["Sun"].longitude_speed_deg_per_day is None
+
+    app.dependency_overrides[get_session] = lambda: MagicMock()
+    try:
+        with (
+            TestClient(app) as client,
+            patch.object(cache, "locked_calculation", return_value=row),
+            patch("vedastro.calculate.requests.post") as cached_post,
+        ):
+            response = client.post("/api/v1/astrology/birthchart", json=PAYLOAD)
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 200
+    cached_post.assert_not_called()
+    cached = response.json()
+    assert cached["input_hash"] == "cached"
+    metadata = cached["data"]["calculation_metadata"]
+    assert metadata["birth_instant_utc"] == "1992-10-25T09:00:00Z"
+    assert cached["data"]["planets"]["Sun"]["position"]["nakshatra_lord"] == "Rahu"
+    assert cached["data"]["planets"]["Sun"]["longitude_speed_deg_per_day"] is None
     assert all(c.kwargs["json"]["Ayanamsa"] == "Lahiri" for c in post.call_args_list)
     dasa_call = next(
         c for c in post.call_args_list if c.args[0].endswith("DasaForLife")

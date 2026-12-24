@@ -2,6 +2,7 @@
 
 import math
 
+from app.astro_core.longitude import normalize_longitude
 from app.models.chart import PlanetPosition
 from app.models.planets import OUTER_PLANETS
 from app.services.birthchart.parsers import lagna_from_longitude
@@ -39,12 +40,13 @@ def parse_outer_planets(ephemeris, ayanamsa, lagna_rashi_num):
         speed = float(row["longitudeDegreesPerDay"])
         if not 0 <= longitude < 360 or not math.isfinite(speed):
             raise ValueError("Invalid outer planet coordinates or speed")
-        position = lagna_from_longitude((longitude - offset) % 360)
+        position = lagna_from_longitude(normalize_longitude(longitude - offset))
         planets[name] = PlanetPosition(
-            **position.model_dump(),
+            **position.model_dump(exclude_computed_fields=True),
             name=name,
             house=(position.rashi_num - lagna_rashi_num) % 12 + 1,
             is_retrograde=speed < 0,
+            longitude_speed_deg_per_day=speed,
         )
     if set(planets) != set(OUTER_PLANETS):
         raise ValueError("Missing outer planets")

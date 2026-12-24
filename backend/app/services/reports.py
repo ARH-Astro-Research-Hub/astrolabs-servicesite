@@ -46,7 +46,16 @@ def generate_natal_overview(chart: ChartResponse) -> tuple[str, NatalOverview]:
         raise HTTPException(503, f"{name} reporting is not configured. Set {key_name}.")
     model = os.environ.get(model_name, "").strip() or model
 
-    context = chart.data.model_dump(mode="json", exclude={"dasha_tree"})
+    # Keep birth metadata and the new position fields outside the report payload.
+    context = chart.data.model_dump(
+        mode="json",
+        exclude_computed_fields=True,
+        exclude={
+            "calculation_metadata": True,
+            "dasha_tree": True,
+            "planets": {"__all__": {"longitude_speed_deg_per_day"}},
+        },
+    )
     context["ayanamsa"] = chart.ayanamsa
     context["dasha_tree"] = _dasha_context(
         chart.data.dasha_tree, chart.data.dasha_tree[0].start

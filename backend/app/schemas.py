@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime, timezone
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -18,3 +18,9 @@ class BirthChartRequest(BaseModel):
     latitude: float = Field(ge=-90, le=90)
     longitude: float = Field(ge=-180, le=180)
     location_name: str = Field(default="Birth location", min_length=1, max_length=200)
+
+    def utc_instant(self) -> datetime:
+        moment = datetime.fromisoformat(
+            f"{self.birth_date}T{self.birth_time}:00{self.timezone_offset}"
+        )
+        return moment.astimezone(timezone.utc)
