@@ -1,0 +1,64 @@
+{
+  "tasks": [
+    {
+      "id": "A1",
+      "agent": "codex",
+      "title": "VedAstro rate limits and data reuse",
+      "approved": true,
+      "depends_on": [],
+      "paths": [
+        "backend/app/services/vedastro_client.py",
+        "backend/app/services/birthchart/parsers.py",
+        "backend/app/services/birthchart/service.py",
+        "backend/app/models/chart.py",
+        "backend/tests/test_provider_limits.py",
+        "docs/handoffs/A1.md"
+      ]
+    },
+    {
+      "id": "B1",
+      "agent": "claude",
+      "title": "Classical planetary relationships",
+      "approved": true,
+      "depends_on": [],
+      "paths": [
+        "backend/app/astro_core/relationships.py",
+        "backend/app/astro_core/aspects.py",
+        "backend/app/astro_core/house_relationships.py",
+        "backend/tests/test_relationships.py",
+        "docs/handoffs/B1.md"
+      ]
+    },
+    {
+      "id": "A2",
+      "agent": "codex",
+      "title": "OpenAI grounded natal report",
+      "approved": false,
+      "depends_on": [
+        "A1",
+        "B1"
+      ],
+      "paths": [
+        "backend/app/services/reports.py",
+        "backend/app/services/report_pdf.py",
+        "backend/app/controllers/reports/",
+        "backend/tests/test_reports.py",
+        "backend/.env.example",
+        "docs/handoffs/A2.md"
+      ]
+    },
+    {
+      "id": "B2",
+      "agent": "claude",
+      "title": "Minimal web report reader",
+      "approved": false,
+      "depends_on": [
+        "A2"
+      ],
+      "paths": [
+        "frontend/app/",
+        "docs/handoffs/B2.md"
+      ]
+    }
+  ]
+}
