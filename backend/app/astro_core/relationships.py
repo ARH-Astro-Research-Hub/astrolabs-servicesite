@@ -10,7 +10,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from itertools import combinations
-from math import inf, isfinite, nextafter
+
+from app.astro_core.longitude import normalize_longitude
 
 RELATIONSHIP_METHOD_VERSION = 1
 
@@ -23,27 +24,20 @@ class BodyPair:
     same_sign: bool
 
 
-def _normalize(longitude: float) -> float:
-    if not isfinite(longitude):
-        raise ValueError("Longitude must be finite")
-    wrapped = longitude % 360
-    # The modulo of a tiny negative float can round up to 360.
-    return nextafter(360, -inf) if wrapped == 360 else wrapped
-
-
-def _sign_number(longitude: float) -> int:
-    return int(_normalize(longitude) // 30) + 1
+def sign_number(longitude: float) -> int:
+    """Return the 1-based whole sign (Aries = 1) of a longitude, half-open."""
+    return int(normalize_longitude(longitude) // 30) + 1
 
 
 def angular_separation(first: float, second: float) -> float:
     """Return the shortest arc between two longitudes, in degrees [0, 180]."""
-    delta = abs(_normalize(first) - _normalize(second))
+    delta = abs(normalize_longitude(first) - normalize_longitude(second))
     return min(delta, 360 - delta)
 
 
 def is_same_sign(first: float, second: float) -> bool:
     """Whether both longitudes fall in one half-open 30° sign."""
-    return _sign_number(first) == _sign_number(second)
+    return sign_number(first) == sign_number(second)
 
 
 def pairwise_relationships(longitudes: Mapping[str, float]) -> tuple[BodyPair, ...]:
@@ -65,7 +59,7 @@ def same_sign_groups(longitudes: Mapping[str, float]) -> dict[int, tuple[str, ..
     """Map 1-based sign numbers (Aries = 1) to the two or more bodies in each."""
     signs: dict[int, list[str]] = {}
     for name, longitude in longitudes.items():
-        signs.setdefault(_sign_number(longitude), []).append(name)
+        signs.setdefault(sign_number(longitude), []).append(name)
     return {
         sign: tuple(names) for sign, names in sorted(signs.items()) if len(names) > 1
     }
