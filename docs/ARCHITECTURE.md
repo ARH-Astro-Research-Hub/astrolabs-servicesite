@@ -1,0 +1,7 @@
+# Architecture
+Keep existing FastAPI, PostgreSQL, Next.js/TypeScript monorepo. VedAstro remains calculation provider. Local pure derived calculations avoid extra calls. Preserve existing cache and profile ownership. Proposed logical package app/astro_core, not a separate service.
+Flow: normalized birth input -> VedAstro adapter -> canonical chart snapshot -> derived calculations -> versioned cache -> rule engine + retrieved founder knowledge -> findings/synthesis -> OpenAI Responses API -> validated structured report -> widget planner -> web/PDF renderers.
+Current repo already has D1, 12 bodies, longitude/rashi/nakshatra/pada, houses, BAV/SAV, three-level Vimshottari, accounts/profiles and synchronous Grok/Groq natal report/PDF. Leave application untouched in this kit; migrate runtime LLM to OpenAI only in intelligence milestone.
+Intelligence: deterministic rules with IDs, conditions, modifiers, sources and version; knowledge retrieval (PostgreSQL/pgvector proposed, not required yet); findings with chart refs, supporting/opposing factors, limitations; structured OpenAI outputs, allowlisted function tools, schema validation, token/cost accounting, configurable model, mock responses. No AI-generated numeric scores; no direct identifiers sent unnecessarily. Research Studio captures founder corrections and approved examples; no automatic rule changes.
+Report persistence: proposed document versions, input/calculation/rule/prompt provenance, job status and entitlement; asynchronous jobs only when needed. One structured document feeds web and PDF.
+

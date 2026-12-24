@@ -1,0 +1,6 @@
+# Generative presentation and Figma
+Design reusable React widgets with ID, description, use_when, required_data schema, allowed variants, web/PDF compatibility and fallback. Initial widgets: birth chart, planetary placement table, Ashtakavarga bars, Dasha timeline, insight card, evidence card, planetary connection diagram, chapter summary. Strength radar only when real strength data exists.
+OpenAI planner selects allowlisted widget IDs and data/finding refs through structured output. Backend validates refs, data availability and layout constraints; renderer binds actual values. Never execute generated HTML/JS or invent scores. Text fallback for unsupported widgets.
+Report document contains versioned chapters and typed blocks: heading, narrative, insight, widget, evidence, reflection. Same content feeds responsive web and premium printable PDF; PDF uses static widget variants. Store report data independently of visual design.
+Figma after calculation/intelligence/generative foundations: founder designs discovery, details, progress, reader, library, membership and mobile/desktop states. Existing ASTRA aesthetic (Cormorant Garamond, DM Sans) starting point, not constraint. Agents implement approved components; no frontend redesign now.
+
