@@ -1,0 +1,6 @@
+# Development workflow
+Use existing ChatGPT/Codex and Claude Code subscriptions, not API keys for coding. No extra credits without approval; runtime OpenAI API billing is separate. Codespaces compute/storage can cost separately; check allowance, stop when done. No new orchestration platform.
+After kit merge: git switch main; git pull --ff-only; git worktree add ../astro-codex -b feature/calc-a0 main; git worktree add ../astro-claude -b feature/calc-b0 main. Start codex and claude in respective terminals using subscription sign-in. Do not share working directory or database test writes. Read CURRENT_SPRINT.md. Use separate branches, commits and PRs; no auto merge. A0 establishes contract; B0 uses numeric inputs independently.
+Five-hour session: 15–25 min task allocation, parallel feature development while allowance permits, founder tests incrementally, agents fix reported issues, reserve final time/usage for commit and handoff. Limits are usage-based and may also be weekly; no guaranteed five hours. Switch agent only after first commits/handoff; never edit same files concurrently.
+Return to this ChatGPT project with PR URLs, actual results and feedback. ChatGPT cannot automatically observe terminal sessions; GitHub committed context is shared. Update decisions when founder approves changes.
+
