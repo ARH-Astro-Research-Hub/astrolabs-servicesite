@@ -1,13 +1,27 @@
 from datetime import datetime
-from typing import Annotated
+from math import isclose
+from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    Field,
+    FiniteFloat,
+    computed_field,
+    model_validator,
+)
 
+from app.astro_core import CALCULATION_CACHE_VERSION
+from app.astro_core.longitude import (
+    POSITION_METHOD_VERSION,
+    Degree,
+    Longitude,
+    Pada,
+    SignNumber,
+    ZodiacPlacement,
+    zodiac_placement,
+)
 from app.models.planets import CHART_BODIES
-
-Longitude = Annotated[float, Field(ge=0, lt=360)]
-Degree = Annotated[float, Field(ge=0, lt=30)]
-SignNumber = Annotated[int, Field(ge=1, le=12)]
 
 
 class LagnaData(BaseModel):
@@ -16,13 +30,37 @@ class LagnaData(BaseModel):
     longitude: Longitude
     degree_in_rashi: Degree
     nakshatra: str
-    pada: int = Field(ge=1, le=4)
+    pada: Pada
+
+    @computed_field
+    @property
+    def position(self) -> ZodiacPlacement:
+        return zodiac_placement(self.longitude)
+
+    @computed_field
+    @property
+    def legacy_placement_matches_longitude(self) -> bool:
+        position = self.position
+        return (
+            self.rashi == position.rashi
+            and self.rashi_num == position.rashi_num
+            and self.nakshatra == position.nakshatra
+            and self.pada == position.pada
+            # VedAstro can serialize absolute and in-sign degrees one arcsecond apart.
+            and isclose(
+                self.degree_in_rashi,
+                position.degree_in_rashi,
+                rel_tol=0,
+                abs_tol=1 / 3600 + 1e-12,
+            )
+        )
 
 
 class PlanetPosition(LagnaData):
     name: str
     house: SignNumber
     is_retrograde: bool
+    longitude_speed_deg_per_day: FiniteFloat | None = None
 
 
 class HouseData(BaseModel):
@@ -81,7 +119,37 @@ class AshtakavargaData(BaseModel):
         return self
 
 
+class CalculationMetadata(BaseModel):
+    provider: Literal["VedAstro"] = "VedAstro"
+    zodiac: Literal["sidereal"] = "sidereal"
+    longitude_unit: Literal["degrees"] = "degrees"
+    ayanamsa: str | None
+    house_system: Literal["whole_sign"] = "whole_sign"
+    node_convention: Literal["mean", "true"] | None = None
+    birth_instant_utc: AwareDatetime
+    birth_time_basis: Literal["utc_offset"] = "utc_offset"
+    cache_version: int = CALCULATION_CACHE_VERSION
+    position_method: Literal["longitude_half_open"] = "longitude_half_open"
+    position_method_version: int = POSITION_METHOD_VERSION
+    traditional_longitude_source: Literal["AllPlanetData.PlanetNirayanaLongitude"] = (
+        "AllPlanetData.PlanetNirayanaLongitude"
+    )
+    traditional_speed_source: Literal["AllPlanetData.PlanetSpeed"] = (
+        "AllPlanetData.PlanetSpeed"
+    )
+    lagna_longitude_source: Literal["AllHouseLongitudes.House1.Mid"] = (
+        "AllHouseLongitudes.House1.Mid"
+    )
+    outer_longitude_source: Literal["EphemerisPositions minus AyanamsaDegree"] = (
+        "EphemerisPositions minus AyanamsaDegree"
+    )
+    outer_speed_source: Literal["EphemerisPositions.longitudeDegreesPerDay (tropical)"] = (
+        "EphemerisPositions.longitudeDegreesPerDay (tropical)"
+    )
+
+
 class ChartData(AshtakavargaData):
+    calculation_metadata: CalculationMetadata
     lagna: LagnaData
     planets: dict[str, PlanetPosition]
     houses: dict[int, HouseData]

@@ -1,4 +1,4 @@
-from app.models.chart import ChartData
+from app.models.chart import CalculationMetadata, ChartData
 from app.models.planets import TRADITIONAL_GRAHAS
 from app.services.birthchart.outer_planets import calculate_outer_planets
 from app.services.birthchart.parsers import (
@@ -61,6 +61,10 @@ def calculate_birthchart(birth, ashtakavarga=None, *, dasha=None):
             dasha = calculate_dasha(birth)
         ashta = ashtakavarga or calculate_ashtakavarga(birth)
         return ChartData(
+            calculation_metadata=CalculationMetadata(
+                ayanamsa=Calculate.GetAyanamsa(),
+                birth_instant_utc=birth.utc_instant(),
+            ),
             lagna=lagna,
             planets=planets,
             houses=houses,

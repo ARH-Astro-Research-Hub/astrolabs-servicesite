@@ -1,5 +1,6 @@
 import re
 
+from app.astro_core.longitude import LORDS, SIGNS, zodiac_placement
 from app.models.chart import (
     AshtakavargaData,
     DashaPeriod,
@@ -8,78 +9,18 @@ from app.models.chart import (
     PlanetPosition,
 )
 
-SIGNS = [
-    "Aries",
-    "Taurus",
-    "Gemini",
-    "Cancer",
-    "Leo",
-    "Virgo",
-    "Libra",
-    "Scorpio",
-    "Sagittarius",
-    "Capricorn",
-    "Aquarius",
-    "Pisces",
-]
-LORDS = [
-    "Mars",
-    "Venus",
-    "Mercury",
-    "Moon",
-    "Sun",
-    "Mercury",
-    "Venus",
-    "Mars",
-    "Jupiter",
-    "Saturn",
-    "Saturn",
-    "Jupiter",
-]
-NAKSHATRAS = [
-    "Ashwini",
-    "Bharani",
-    "Krittika",
-    "Rohini",
-    "Mrigashira",
-    "Ardra",
-    "Punarvasu",
-    "Pushya",
-    "Ashlesha",
-    "Magha",
-    "Purva Phalguni",
-    "Uttara Phalguni",
-    "Hasta",
-    "Chitra",
-    "Swathi",
-    "Vishakha",
-    "Anuradha",
-    "Jyeshtha",
-    "Mula",
-    "Purva Ashadha",
-    "Uttara Ashadha",
-    "Shravana",
-    "Dhanishta",
-    "Shatabhisha",
-    "Purva Bhadrapada",
-    "Uttara Bhadrapada",
-    "Revati",
-]
-
-
 def lagna_from_longitude(longitude):
     lon = float(longitude)
     if not 0 <= lon < 360:
         raise ValueError("Invalid sidereal longitude")
-    sign = int(lon // 30)
-    segment = lon / (360 / 27)
+    position = zodiac_placement(lon)
     return LagnaData(
-        rashi=SIGNS[sign],
-        rashi_num=sign + 1,
-        longitude=lon,
-        degree_in_rashi=lon % 30,
-        nakshatra=NAKSHATRAS[int(segment)],
-        pada=int((segment % 1) * 4) + 1,
+        longitude=position.longitude,
+        rashi=position.rashi,
+        rashi_num=position.rashi_num,
+        degree_in_rashi=position.degree_in_rashi,
+        nakshatra=position.nakshatra,
+        pada=position.pada,
     )
 
 
@@ -94,19 +35,19 @@ def parse_planet(name, data):
         False,
     ):
         raise ValueError("Invalid planet data")
-    base = lagna_from_longitude(lon).model_dump()
-    base.update(
+    if not 0 <= lon < 360:
+        raise ValueError("Invalid sidereal longitude")
+    return PlanetPosition(
+        longitude=lon,
         rashi=sign["Name"],
         rashi_num=SIGNS.index(sign["Name"]) + 1,
         degree_in_rashi=float(sign["DegreesIn"]["TotalDegrees"]),
         nakshatra=constellation[1],
         pada=int(constellation[2]),
-    )
-    return PlanetPosition(
-        **base,
         name=name,
         house=int(data["HousePlanetOccupiesBasedOnSign"].removeprefix("House")),
         is_retrograde=data["IsPlanetRetrograde"] in ("True", True),
+        longitude_speed_deg_per_day=data.get("PlanetSpeed"),
     )
 
 

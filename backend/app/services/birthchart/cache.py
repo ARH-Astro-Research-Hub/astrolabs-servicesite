@@ -1,6 +1,6 @@
 from pydantic import TypeAdapter
 
-from app.models.chart import AshtakavargaData, ChartData, DashaPeriod
+from app.models.chart import AshtakavargaData, CalculationMetadata, ChartData, DashaPeriod
 from app.repositories.charts import locked_calculation
 from app.services.birthchart.service import (
     calculate_ashtakavarga,
@@ -13,7 +13,14 @@ DASHA_TREE = TypeAdapter(list[DashaPeriod])
 
 
 def read_chart(row):
-    return ChartData.model_validate({key: getattr(row, key) for key in CHART_SECTIONS})
+    return ChartData(
+        calculation_metadata=CalculationMetadata(
+            ayanamsa=row.ayanamsa,
+            birth_instant_utc=row.birth_inputs["instant"],
+            cache_version=row.birth_inputs["calculation_version"],
+        ),
+        **{key: getattr(row, key) for key in CHART_SECTIONS},
+    )
 
 
 def ensure_full_chart(row, birth):
@@ -26,7 +33,7 @@ def ensure_full_chart(row, birth):
         else None
     )
     chart = calculate_birthchart(birth, ashta, dasha=dasha)
-    serialized = chart.model_dump(mode="json")
+    serialized = chart.model_dump(mode="json", exclude_computed_fields=True)
     for key in CHART_SECTIONS:
         setattr(row, key, serialized[key])
     return chart
