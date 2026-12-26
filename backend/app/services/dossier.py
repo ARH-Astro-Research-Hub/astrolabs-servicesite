@@ -5,6 +5,7 @@ from datetime import date, datetime, time, timezone
 from app.astro_core.aspects import FULL_ASPECT_COUNTS, sign_at_count
 from app.astro_core.longitude import SIGNS
 from app.models.chart import ChartData, DashaPeriod
+from app.models.planets import TRADITIONAL_GRAHAS
 
 
 def build_chart_dossier(chart: ChartData, reference_date: date | None = None) -> str:
@@ -12,26 +13,25 @@ def build_chart_dossier(chart: ChartData, reference_date: date | None = None) ->
     day = reference_date or datetime.now(timezone.utc).date()
     instant = datetime.combine(day, time.min, tzinfo=timezone.utc)
     houses = [chart.houses[number] for number in range(1, 13)]
-    positions = {name: planet.position for name, planet in chart.planets.items()}
+    positions = {name: chart.planets[name].position for name in TRADITIONAL_GRAHAS}
     lagna = chart.lagna.position
     lagna_lord = chart.planets[lagna.rashi_lord]
     lines = [
         "Lagna & Core Identity",
-        f"Lagna: {lagna.rashi} ({lagna.degree_in_rashi}°) | {lagna.nakshatra} P{lagna.pada}",
+        f"Lagna: {lagna.rashi} ({lagna.degree_in_rashi:.2f}°) | {lagna.nakshatra} P{lagna.pada}",
         f"Lagna lord: {lagna_lord.name} in H{lagna_lord.house} "
         f"({positions[lagna_lord.name].rashi})",
         "",
         "Planets & Derived Relationships",
     ]
     aspects = []
-    for planet in chart.planets.values():
-        name = planet.name
-        position = positions[name]
+    for name, position in positions.items():
+        planet = chart.planets[name]
         rules = [house.house_num for house in houses if house.lord == name]
         dispositor = chart.planets[position.rashi_lord]
         retrograde = "Y" if planet.is_retrograde else "N"
         lines.append(
-            f"{name} | House {planet.house} | {position.rashi} ({position.degree_in_rashi}°) | "
+            f"{name} | House {planet.house} | {position.rashi} ({position.degree_in_rashi:.2f}°) | "
             f"{position.nakshatra} P{position.pada} (lord: {position.nakshatra_lord}) | "
             f"Retro: {retrograde} | Rules Houses: {rules} | "
             f"Dispositor: {dispositor.name} (in H{dispositor.house})"
@@ -41,11 +41,11 @@ def build_chart_dossier(chart: ChartData, reference_date: date | None = None) ->
             for count in FULL_ASPECT_COUNTS.get(name, (7,))
         )
         aspects.append(f"{name}: {targets}")
-    conjunctions = [
-        f"H{house.house_num} ({', '.join(house.planets)})"
-        for house in houses
-        if len(house.planets) >= 2
-    ]
+    conjunctions = []
+    for house in houses:
+        members = [name for name in house.planets if name in positions]
+        if len(members) >= 2:
+            conjunctions.append(f"H{house.house_num} ({', '.join(members)})")
     lines.append(f"Conjunctions: {'; '.join(conjunctions) or 'None'}")
     lines.append(f"Vedic Aspects (target houses): {'; '.join(aspects)}")
 
@@ -129,7 +129,6 @@ if __name__ == "__main__":
     import json
     from pathlib import Path
 
-    from app.models.planets import TRADITIONAL_GRAHAS
     from app.services.birthchart.outer_planets import parse_outer_planets
     from app.services.birthchart.parsers import (
         parse_ashtakavarga, parse_dasha, parse_houses, parse_planet,
