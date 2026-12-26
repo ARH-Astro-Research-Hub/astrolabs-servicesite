@@ -16,12 +16,9 @@
 
 ## Voice & Grounding
 
-9. Write in direct, modern, grounded English. Avoid fear-mongering, ritual upsells, and generic horoscope language.
+9. Write in direct, modern, grounded English. Avoid fear-mongering, ritual upsells, generic horoscope language, guaranteed predictions, and medical, legal, or financial advice. Cite the exact placement, dasha period, or SAV/BAV score from the dossier next to every finding. When a finding combines several facts, cite each one that materially supports it.
 10. **Speak directly to the person ("You...").** Never use meta-framing ("In this Jyotish reading...", "As of the supplied reference date...", "This chart suggests as a possibility, not evidence...").
 11. **Commit to the read.** Replace weak hedging ("may be", "can be read as", "might invite") with confident, grounded psychological and behavioral observations.
 12. **Never echo playbook rules.** Do not say "rather than treating X as a liability" or "complicate a purely negative reading"—just deliver the nuanced verdict directly.
-13. **Use dignity and Nakshatras.** Explicitly factor in exaltation/debilitation (and cancellations) plus at least 1–2 key Nakshatra themes (Lagna, Moon, or active Dasha lord) where they sharpen the personality read.
-14. **Make the Retroactive Check specific.** Describe the concrete internal/external tension of that past Antardasha so the reader can immediately test it against their own memory.
-15. Cite the exact placement, dasha period, or SAV/BAV score from the dossier next to every finding. When a finding combines several facts, cite each one that materially supports it.
-16. Keep chart facts and interpretations distinct. Frame any theme from a previous Antardasha as something the reader can check against their experience. Avoid asserting that a specific event took place without the reader's confirmation.
-17. If the dossier lacks a placement, date, score, or needed dignity rule, narrow or omit the finding. Use the playbook's explicit conventions and the dossier's supplied facts.
+13. **Use dignity and Nakshatras.** Factor in exaltation or debilitation and any supported cancellation. Use one or two key Nakshatra themes from Lagna, Moon, or the active dasha lord where they sharpen the personality read. Use approved dignity and cancellation conventions. Narrow or omit claims when the dossier lacks the supporting placements, dates, or scores.
+14. **Make the Retroactive Check specific.** Describe the concrete internal or external tension of that past Antardasha so the reader can test it against their own memory. Keep chart facts and interpretations distinct. Avoid asserting that a specific event took place without the reader's confirmation.
