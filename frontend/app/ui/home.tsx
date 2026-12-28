@@ -4,9 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { api, message, services, serviceUrl, type Profile } from "./api";
 import { ProfileForm } from "./profile-form";
 import { Report } from "./report";
-import { AstraEmblem } from "./report-widgets";
+import { SiteHeader, WRAP } from "./site-header";
 
-const WRAP = "mx-auto max-w-5xl px-6 sm:px-10";
 const BRASS =
   "min-h-11 cursor-pointer rounded-none border-0 bg-brass-light px-6 text-[13.5px] font-medium text-obsidian " +
   "transition-colors hover:bg-brass-hover";
@@ -70,15 +69,6 @@ export function Home({ requested, startCreating }: { requested?: string; startCr
     if (open) reportArea.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [open]);
 
-  async function logout() {
-    try {
-      await api("auth/logout", {});
-      window.location.replace("/");
-    } catch (e) {
-      setError(message(e));
-    }
-  }
-
   function saved(profile: Profile) {
     setProfiles((list) => [profile, ...(list ?? []).filter((p) => p.profile_id !== profile.profile_id)]);
     setError("");
@@ -94,33 +84,14 @@ export function Home({ requested, startCreating }: { requested?: string; startCr
 
   return (
     <main className="min-h-svh overflow-x-clip bg-linen font-sans-warm text-charcoal">
-      <header
-        className="bg-obsidian text-parchment"
-        style={{
-          backgroundImage:
-            "radial-gradient(ellipse 68% 80% at 76% 0%, rgba(196, 164, 108, 0.14) 0%, rgba(7, 8, 11, 0) 70%)",
-        }}
-      >
-        <div className={WRAP + " flex items-center justify-between gap-4 border-b border-brass-light/20 py-6"}>
-          <div className="flex items-center gap-3">
-            <AstraEmblem className="size-5 text-brass-light" />
-            <span className="font-calligraphic text-2xl tracking-[0.14em]">ASTRA</span>
-          </div>
-          <button
-            type="button"
-            onClick={logout}
-            className="cursor-pointer rounded-none border border-brass-light/35 px-4 py-2 text-[13px] text-parchment/85 hover:border-brass-light"
-          >
-            Log out
-          </button>
-        </div>
+      <SiteHeader home="/services" onError={(e) => setError(message(e))}>
         <div className={WRAP + " py-14 sm:py-20"}>
           <p className="font-sanskrit text-[15px] text-brass-light">स्वागतम् · Your charts</p>
           <h1 className="mt-4 font-serif-editorial text-4xl sm:text-[52px] font-normal leading-[1.1] tracking-normal">
             Welcome to your <em className="font-normal italic text-brass-light">life map.</em>
           </h1>
         </div>
-      </header>
+      </SiteHeader>
 
       <section className={WRAP + " py-12 sm:py-16"} aria-labelledby="profiles-title">
         <div className="mb-8 flex flex-wrap items-center justify-between gap-4">

@@ -9,7 +9,7 @@ import {
   type Profile,
   type Saved,
 } from "./api";
-import { Icon } from "./icons";
+import { SiteHeader, WRAP } from "./site-header";
 import { BirthChart, DashaTimeline, Ashtakavarga } from "./readings";
 import { Home } from "./home";
 
@@ -70,67 +70,48 @@ function ServiceView({
     load();
     return () => controller.abort();
   }, [requested, retry]);
-  async function logout() {
-    try {
-      await api("auth/logout", {});
-      window.location.replace("/");
-    } catch (e) {
-      setError(message(e));
-    }
-  }
   return (
-    <main className="shell">
-      <header className="mast">
-        <Link href={home} className="wordmark">
-          ASTRA
-        </Link>
-        <details className="account">
-          <summary>
-            Account <Icon name="down" />
-          </summary>
+    <main className="min-h-svh bg-linen font-sans-warm text-charcoal">
+      <SiteHeader home={home} onError={(e) => setError(message(e))}>
+        <div className={WRAP + " flex flex-wrap items-end justify-between gap-6 py-10 sm:py-14"}>
           <div>
-            <Link href="/services/new-profile">Add profile</Link>
-            <button onClick={logout}>Sign out</button>
+            <Link href={home} className="text-[13px] text-brass-light hover:underline">
+              ← Your profiles
+            </Link>
+            <h1 className="mt-3 font-serif-editorial text-4xl font-normal leading-[1.1] tracking-normal sm:text-5xl">
+              {title}
+            </h1>
           </div>
-        </details>
-      </header>
-      <div className="content">
-        <Link className="back" href={home}>
-          <Icon name="back" />
-          Your services
-        </Link>
-        <div className="page-heading">
-          <h1>{title}</h1>
           {!!profiles?.length && (
-            <label className="select-wrap">
-              Profile:
+            <label className="grid gap-1.5 font-serif-editorial italic text-[14px] text-parchment/65">
+              Profile
               <select
                 aria-label="Active profile"
+                className="min-h-11 min-w-52 max-w-full rounded-none border border-brass-light/35 bg-obsidian px-3 font-sans-warm not-italic text-[14px] text-parchment"
                 value={active?.profile_id ?? ""}
                 onChange={(e) =>
                   window.location.assign(
-                    e.target.value === "new"
-                      ? "/services/new-profile"
-                      : serviceUrl(slug, e.target.value),
+                    e.target.value === "new" ? "/services/new-profile" : serviceUrl(slug, e.target.value),
                   )
                 }
               >
                 {!active && <option value="">Choose…</option>}
                 {profiles.map((p) => (
-                  <option key={p.profile_id} value={p.profile_id}>
-                    {p.label}
-                  </option>
+                  <option key={p.profile_id} value={p.profile_id}>{p.label}</option>
                 ))}
                 <option value="new">+ Add profile</option>
               </select>
-              <Icon name="down" />
             </label>
           )}
         </div>
+      </SiteHeader>
+      <div className={WRAP + " py-10 sm:py-14"}>
         {error ? (
-          <div role="alert">
-            <p className="error">{error}</p>
+          <div role="alert" className="flex flex-wrap items-center gap-3 text-[#9b2c1f]">
+            <p>{error}</p>
             <button
+              type="button"
+              className="cursor-pointer rounded-none border border-charcoal/25 px-3 py-1.5 text-[14px] text-charcoal"
               onClick={() => {
                 setError("");
                 setRetry(retry + 1);
@@ -140,17 +121,17 @@ function ServiceView({
             </button>
           </div>
         ) : !profiles ? (
-          <p role="status">Loading profiles…</p>
+          <p role="status" className="text-umber">Loading profiles…</p>
         ) : !active ? (
-          <div className="empty">
-            <h2>Create your first profile</h2>
-            <p>Save your birth details to open your chart and timeline.</p>
-            <Link className="primary" href="/services/new-profile">
+          <div className="border border-charcoal/15 bg-parchment p-8">
+            <h2 className="font-serif-editorial text-2xl font-normal">Create your first profile</h2>
+            <p className="mt-2 mb-4 text-umber">Save your birth details to open your chart and timeline.</p>
+            <Link className="text-brass underline underline-offset-4" href="/services/new-profile">
               Add birth profile
             </Link>
           </div>
         ) : !saved ? (
-          <p role="status">Opening your saved chart…</p>
+          <p role="status" className="text-umber">Opening your saved chart…</p>
         ) : slug === "birth-chart" ? (
           <BirthChart saved={saved} />
         ) : slug === "dasha-timeline" ? (
