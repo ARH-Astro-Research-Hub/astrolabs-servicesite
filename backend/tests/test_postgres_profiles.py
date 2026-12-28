@@ -11,6 +11,7 @@ from sample_data import PAYLOAD
 from sqlalchemy.orm import Session
 from test_birthchart import sample
 
+from app.controllers.auth.router import require_user
 from app.database import get_engine, get_session
 from app.main import app
 
@@ -95,6 +96,7 @@ def test_dasha_profiles_and_reports_share_calculation(monkeypatch):
                 yield session
 
         app.dependency_overrides[get_session] = test_session
+        app.dependency_overrides[require_user] = uuid4
         try:
             with (
                 TestClient(app, base_url="https://testserver") as client,
@@ -114,6 +116,7 @@ def test_dasha_profiles_and_reports_share_calculation(monkeypatch):
                     "SarvashtakavargaChart",
                 ]
 
+                app.dependency_overrides.pop(require_user)
                 assert client.get("/api/v1/profiles").status_code == 401
                 register = client.post("/api/v1/auth/register", json=credentials)
                 assert register.status_code == 201, register.text
@@ -190,4 +193,5 @@ def test_dasha_profiles_and_reports_share_calculation(monkeypatch):
                 assert calls[15:] == ["responses"]
         finally:
             app.dependency_overrides.pop(get_session, None)
+            app.dependency_overrides.pop(require_user, None)
             transaction.rollback()

@@ -66,6 +66,21 @@ def test_rate_limit_defers_later_calls_without_retry(clock):
     assert remote.call_count == 2
 
 
+@pytest.mark.parametrize("failures, succeeds", [(1, True), (2, False)])
+def test_rate_limit_retries_once_within_deadline(clock, failures, succeeds):
+    response = Response()
+    response.status_code = 429
+    response.headers["Retry-After"] = "5"
+    remote = Mock(side_effect=[HTTPError(response=response)] * failures + ["ok"])
+
+    if succeeds:
+        assert client.sdk_call(remote) == "ok"
+    else:
+        with pytest.raises(client.AstrologyRateLimited):
+            client.sdk_call(remote)
+    assert remote.call_count == 2
+
+
 def test_late_result_is_rejected(clock):
     with pytest.raises(client.AstrologyTimeout):
         client.sdk_call(lambda: clock(21))

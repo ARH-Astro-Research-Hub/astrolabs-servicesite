@@ -1,3 +1,4 @@
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -26,7 +27,16 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="AstroLabs API", version="0.1.0", lifespan=lifespan)
+# Interactive API docs are for local development, not the public deployment.
+public = os.getenv("ASTRA_HTTPS_ONLY") == "1"
+app = FastAPI(
+    title="AstroLabs API",
+    version="0.1.0",
+    lifespan=lifespan,
+    docs_url=None if public else "/docs",
+    redoc_url=None if public else "/redoc",
+    openapi_url=None if public else "/openapi.json",
+)
 app.include_router(birthchart_router)
 app.include_router(ashtakavarga_router)
 app.include_router(dasha_router)
@@ -64,7 +74,13 @@ def hello_world():
 @app.middleware("http")
 async def private_api(request: Request, call_next):
     private = request.url.path.startswith(
-        ("/api/v1/auth/", "/api/v1/profiles", "/api/v1/reports", "/api/v1/places")
+        (
+            "/api/v1/astrology",
+            "/api/v1/auth/",
+            "/api/v1/profiles",
+            "/api/v1/reports",
+            "/api/v1/places",
+        )
     )
     if (
         private

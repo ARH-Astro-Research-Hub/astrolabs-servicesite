@@ -1,5 +1,7 @@
 from unittest.mock import Mock, patch
 
+from uuid import uuid4
+
 import pytest
 from fastapi.testclient import TestClient
 from requests.exceptions import ConnectionError, HTTPError, Timeout
@@ -9,6 +11,7 @@ from app.main import app
 client = TestClient(app)
 from sample_data import PAYLOAD
 
+from app.controllers.auth.router import require_user
 from app.database import get_session
 from app.services.birthchart.service import calculate_birthchart
 
@@ -18,6 +21,7 @@ ENDPOINT = "/api/v1/astrology/birthchart"
 @pytest.fixture(autouse=True)
 def bypass_cache():
     app.dependency_overrides[get_session] = lambda: Mock()
+    app.dependency_overrides[require_user] = uuid4
     try:
         with patch(
             "app.controllers.birthchart.router.get_cached_chart",

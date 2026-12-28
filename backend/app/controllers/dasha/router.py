@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.controllers.auth.router import require_user
 from app.database import get_session
 from app.models.chart import DashaPeriod
 from app.schemas import BirthChartRequest
@@ -17,7 +18,10 @@ class DashaResponse(BaseModel):
     dasha_tree: list[DashaPeriod]
 
 
-router = APIRouter(prefix="/api/v1/astrology", tags=["Dasha"])
+router = APIRouter(
+    prefix="/api/v1/astrology", tags=["Dasha"],
+    dependencies=[Depends(require_user)],
+)
 
 
 @router.post("/dasha", operation_id="GetDasha")
