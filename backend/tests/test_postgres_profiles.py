@@ -135,7 +135,13 @@ def test_dasha_profiles_and_reports_share_calculation(monkeypatch):
                     json={"label": "Private label 10", "birth": birth},
                 )
                 assert duplicate.status_code == 409
-                assert len(client.get("/api/v1/profiles").json()) == 11
+                listed = client.get("/api/v1/profiles").json()
+                assert len(listed) == 11
+                assert listed[0]["birth_date"] == birth["birth_date"]
+                assert listed[0]["birth_time"] == birth["birth_time"]
+                assert listed[0]["birth_place"] == birth.get(
+                    "location_name", "Birth location"
+                )
                 saved = client.get(f"/api/v1/profiles/{profile_id}").json()["chart"]
                 assert (
                     saved["input_hash"]

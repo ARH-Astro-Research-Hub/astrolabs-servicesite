@@ -129,7 +129,9 @@ and `/logout` under the same prefix. Users can read only their own profiles.
 Existing development profiles retain their original owner. Fresh accounts start empty.
 
 On databases that already have the chart schema, apply
-`backend/migrations/002_accounts.sql` once. The additive
+`backend/migrations/002_accounts.sql` once. Then apply
+`backend/migrations/003_profile_birth_details.sql` before starting this version; `init_db`
+does not add columns to existing tables. The additive
 `uv run --env-file .env python -m scripts.init_db` also creates the missing tables.
 
 To save a chart, send `{"label":"Self","birth":{...}}` to

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -21,6 +21,9 @@ class ProfileSummary(BaseModel):
     profile_id: UUID
     label: str
     created_at: datetime
+    birth_date: date | None = None
+    birth_time: str | None = None
+    birth_place: str | None = None
 
 
 class ProfileDetail(ProfileSummary):

@@ -1,4 +1,10 @@
-export type Profile = { profile_id: string; label: string };
+export type Profile = {
+  profile_id: string;
+  label: string;
+  birth_date?: string | null;
+  birth_time?: string | null;
+  birth_place?: string | null;
+};
 export type Position = {
   rashi: string;
   rashi_num: number;

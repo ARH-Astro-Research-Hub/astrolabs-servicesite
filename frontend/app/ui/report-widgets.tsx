@@ -397,7 +397,7 @@ export function StructuralRadarWidget({ houses }: { houses: HouseReading[] }) {
 }
 
 // Widget 3: North Indian chart. Houses are fixed; sign numbers follow the Lagna.
-const HOUSE_SHAPES = [
+export const HOUSE_SHAPES = [
   { pts: "150,150 75,75 150,0 225,75", lx: 150, ly: 58, rx: 150, ry: 122, row: 3 },
   { pts: "75,75 0,0 150,0", lx: 75, ly: 28, rx: 75, ry: 62, row: 3 },
   { pts: "75,75 0,0 0,150", lx: 28, ly: 76, rx: 60, ry: 78, row: 2 },

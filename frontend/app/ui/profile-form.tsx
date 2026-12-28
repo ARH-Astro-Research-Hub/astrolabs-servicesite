@@ -1,6 +1,18 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
-import { api, message, serviceUrl } from "./api";
+import { api, message, type Profile } from "./api";
+
+const FORM = "grid gap-4";
+const LABEL = "grid gap-1.5 font-serif-editorial italic text-[15px] text-umber";
+const INPUT =
+  "w-full min-h-11 rounded-none border border-charcoal/25 bg-parchment px-3 font-sans-warm not-italic text-[14.5px] " +
+  "text-charcoal placeholder:text-umber/60 focus:border-brass focus-visible:outline-1 focus-visible:outline-offset-0 " +
+  "focus-visible:outline-brass";
+const PAIR = "grid grid-cols-1 sm:grid-cols-2 gap-4";
+const HINT = "m-0 text-[13px] text-umber";
+const LINK =
+  "justify-self-start rounded-none border-0 p-0 cursor-pointer text-[13px] text-brass underline underline-offset-4";
+const ERROR = "text-[13.5px] text-[#9b2c1f]";
 
 type Place = {
   id: number;
@@ -18,7 +30,7 @@ function placeName(place: Place) {
   ].join(", ");
 }
 
-export function ProfileForm() {
+export function ProfileForm({ onSaved }: { onSaved: (profile: Profile) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [birthDate, setBirthDate] = useState("");
@@ -129,7 +141,7 @@ export function ProfileForm() {
           timezone_offset: manual ? values.get("timezone_offset") : offset,
         },
       });
-      window.location.assign(serviceUrl("", (await result.json()).profile_id));
+      onSaved(await result.json());
     } catch (e) {
       setError(message(e));
       setBusy(false);
@@ -143,16 +155,17 @@ export function ProfileForm() {
   }
 
   return (
-    <form className="profile-form" onSubmit={save}>
-      <fieldset disabled={busy}>
-        <label>
+    <form className={FORM} onSubmit={save}>
+      <fieldset disabled={busy} className="m-0 grid min-w-0 gap-4 border-0 p-0">
+        <label className={LABEL}>
           Profile name
-          <input required name="label" placeholder="Self" maxLength={200} />
+          <input className={INPUT} required name="label" placeholder="Self" maxLength={200} />
         </label>
-        <div className="fields">
-          <label>
+        <div className={PAIR}>
+          <label className={LABEL}>
             Birth date
             <input
+              className={INPUT}
               required
               type="date"
               value={birthDate}
@@ -163,9 +176,10 @@ export function ProfileForm() {
               }}
             />
           </label>
-          <label>
+          <label className={LABEL}>
             Local birth time
             <input
+              className={INPUT}
               required
               type="time"
               value={birthTime}
@@ -176,10 +190,11 @@ export function ProfileForm() {
             />
           </label>
         </div>
-        <div className="place-picker">
-          <label>
+        <div className="grid gap-2">
+          <label className={LABEL}>
             Birthplace
             <input
+              className={INPUT}
               required
               name="location_name"
               autoComplete="off"
@@ -195,7 +210,7 @@ export function ProfileForm() {
               }}
             />
           </label>
-          <div id="place-status" className="place-status" role="status">
+          <div id="place-status" className={HINT} role="status">
             {shouldSearch &&
               (!matches
                 ? "Searching for places…"
@@ -212,11 +227,12 @@ export function ProfileForm() {
             )}
           </div>
           {shouldSearch && !!matches?.places?.length && (
-            <ul className="place-options" aria-label="Matching birthplaces">
+            <ul className="m-0 list-none border border-charcoal/15 bg-parchment p-0" aria-label="Matching birthplaces">
               {matches.places.map((item) => (
-                <li key={item.id}>
+                <li key={item.id} className="border-b border-charcoal/10 last:border-b-0">
                   <button
                     type="button"
+                    className="w-full cursor-pointer rounded-none border-0 px-3 py-2.5 text-left text-[14px] hover:bg-parchment-deep"
                     onClick={() => {
                       setPlace(item);
                       setQuery(placeName(item));
@@ -230,20 +246,21 @@ export function ProfileForm() {
             </ul>
           )}
           {!manual && place && offsetKey && !timeResult && (
-            <p className="place-status" role="status">
+            <p className={HINT} role="status">
               Finding the UTC offset at birth…
             </p>
           )}
           {!manual && timeResult?.error && (
-            <p className="error" role="alert">
+            <p className={ERROR} role="alert">
               {timeResult.error}
             </p>
           )}
           {!manual && offsets.length > 1 && (
-            <label className="offset-choice">
+            <label className={LABEL}>
               This time occurred twice when clocks changed. Choose the recorded
               offset.
               <select
+                className={INPUT}
                 required
                 value={offset}
                 onChange={(e) =>
@@ -261,7 +278,7 @@ export function ProfileForm() {
           )}
           <button
             type="button"
-            className="text-action"
+            className={LINK}
             onClick={() => {
               setManual(!manual);
               setError("");
@@ -270,17 +287,18 @@ export function ProfileForm() {
             {manual ? "Use place finder" : "Enter coordinates manually"}
           </button>
           {!manual && (
-            <span className="place-credit">
-              Place data from <a href="https://www.geonames.org/">GeoNames</a>
+            <span className="text-[12px] text-umber">
+              Place data from <a className="underline" href="https://www.geonames.org/">GeoNames</a>
             </span>
           )}
         </div>
         {manual && (
           <>
-            <div className="fields">
-              <label>
+            <div className={PAIR}>
+              <label className={LABEL}>
                 Latitude
                 <input
+              className={INPUT}
                   required
                   name="latitude"
                   type="number"
@@ -290,9 +308,10 @@ export function ProfileForm() {
                   defaultValue={place?.latitude}
                 />
               </label>
-              <label>
+              <label className={LABEL}>
                 Longitude
                 <input
+              className={INPUT}
                   required
                   name="longitude"
                   type="number"
@@ -303,9 +322,10 @@ export function ProfileForm() {
                 />
               </label>
             </div>
-            <label>
+            <label className={LABEL}>
               UTC offset at birth
               <input
+              className={INPUT}
                 required
                 name="timezone_offset"
                 placeholder="+05:30"
@@ -314,19 +334,19 @@ export function ProfileForm() {
                 defaultValue={offset}
               />
             </label>
-            <small>
+            <small className={HINT}>
               Use the local offset on the birth date, including daylight saving.
             </small>
           </>
         )}
       </fieldset>
       {error && (
-        <p className="error" role="alert">
+        <p className={ERROR} role="alert">
           {error}
         </p>
       )}
       <button
-        className="primary"
+        className="min-h-12 cursor-pointer rounded-none border-0 bg-brass-light text-[14px] font-medium text-obsidian hover:bg-brass-hover disabled:cursor-wait"
         disabled={busy || (!manual && !!place && !offset)}
       >
         {busy ? "Calculating your chart…" : "Save birth profile"}
