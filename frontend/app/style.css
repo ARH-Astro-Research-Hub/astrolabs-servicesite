@@ -1,3 +1,31 @@
+/* Tailwind without its global preflight: existing pages keep their own element styles,
+   which sit in the base layer so utilities can override them inside the report. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/* Locked report design tokens (docs/design-reference/LifeMapReport.jsx). */
+@theme inline {
+  --color-obsidian: #07080b;
+  --color-parchment: #f3ede2;
+  --color-parchment-deep: #eae2d3;
+  --color-charcoal: #1a1917;
+  --color-umber: #5e584f;
+  --color-brass: #8c6f3e;
+  --color-brass-light: #c4a46c;
+  --color-brass-hover: #b5945b;
+  --font-calligraphic: var(--font-yatra), var(--font-cormorant-garamond), Georgia, serif;
+  --font-sanskrit: var(--font-tiro), var(--font-cormorant-garamond), serif;
+  --font-serif-editorial: var(--font-cormorant-garamond), Georgia, serif;
+  --font-sans-warm: var(--font-jakarta), -apple-system, BlinkMacSystemFont, sans-serif;
+  --animate-soft-fade: soft-fade-up 0.75s ease-out both;
+  @keyframes soft-fade-up {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
+
+@layer base {
 @font-face {
   font-family: Cormorant;
   src: url("/fonts/cormorant-garamond.woff2") format("woff2");
@@ -931,4 +959,51 @@ abbr {
   .reader-visual .scores li {
     grid-template-columns: 80px 1fr 24px;
   }
+}
+
+/* Scoped reset for the report reader (the parts of preflight the design relies on). */
+.shell:has(.life-map) {
+  overflow-x: clip;
+}
+.life-map,
+.life-map *,
+.life-map *::before,
+.life-map *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0 solid;
+}
+.life-map {
+  grid-column: 1 / -1;
+  width: 100vw;
+  margin-inline: calc(50% - 50vw);
+  line-height: 1.5;
+  overflow-wrap: break-word;
+}
+.life-map :is(h1, h2, h3, h4) {
+  font: inherit;
+  letter-spacing: normal;
+}
+.life-map button {
+  background: transparent;
+  border-radius: 0;
+  font: inherit;
+  color: inherit;
+}
+.life-map ul {
+  list-style: none;
+}
+.life-map svg {
+  display: block;
+}
+.life-map g[role="button"]:focus-visible {
+  outline: 2px solid #8c6f3e;
+}
+@media (prefers-reduced-motion: reduce) {
+  .life-map * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
 }
