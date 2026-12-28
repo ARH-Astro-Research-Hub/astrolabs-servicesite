@@ -1,5 +1,6 @@
 "use client";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
+import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
 import { api, message } from "./ui/api";
 import { AstraEmblem } from "./ui/report-widgets";
 
@@ -9,6 +10,36 @@ const FIELD =
   "focus-visible:outline-1 focus-visible:outline-offset-0 focus-visible:outline-brass-light " +
   "autofill:shadow-[inset_0_0_0_100px_#07080b] autofill:[-webkit-text-fill-color:#f3ede2]";
 const LABEL = "grid gap-2 font-serif-editorial italic text-[15px] text-parchment/75";
+const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "";
+
+/** Google's button takes a pixel width (200–400), so follow the card's width. */
+function GoogleButton({ onCredential, onError }: {
+  onCredential: (credential?: string) => void;
+  onError: () => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const measure = () => setWidth(Math.min(400, Math.floor(box.current?.clientWidth ?? 0)));
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+  return (
+    <div ref={box} className="flex min-h-11 justify-center [color-scheme:light]">
+      {width > 0 && (
+        <GoogleLogin
+          theme="filled_black"
+          shape="rectangular"
+          size="large"
+          width={String(width)}
+          onSuccess={(response) => onCredential(response.credential)}
+          onError={onError}
+        />
+      )}
+    </div>
+  );
+}
 
 export default function Login() {
   const [register, setRegister] = useState(false);
@@ -33,6 +64,19 @@ export default function Login() {
         "auth/" + (register ? "register" : "login"),
         Object.fromEntries(form),
       );
+      window.location.replace("/services");
+    } catch (e) {
+      setError(message(e));
+      setBusy(false);
+    }
+  }
+  const googleFailed = () => setError("Google sign-in failed. Please try again.");
+  async function googleSignIn(credential?: string) {
+    if (!credential) return googleFailed();
+    setBusy(true);
+    setError("");
+    try {
+      await api("auth/google", { credential });
       window.location.replace("/services");
     } catch (e) {
       setError(message(e));
@@ -104,6 +148,19 @@ export default function Login() {
             {busy ? "Please wait…" : title}
           </button>
         </form>
+
+        {GOOGLE_CLIENT_ID && (
+          <>
+            <div className="my-5 flex items-center gap-3 font-serif-editorial italic text-[14px] text-parchment/55">
+              <span className="h-px flex-1 bg-brass-light/20" />
+              or
+              <span className="h-px flex-1 bg-brass-light/20" />
+            </div>
+            <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
+              <GoogleButton onCredential={googleSignIn} onError={googleFailed} />
+            </GoogleOAuthProvider>
+          </>
+        )}
 
         <button
           type="button"

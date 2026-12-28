@@ -6,6 +6,9 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from google.auth.exceptions import GoogleAuthError, TransportError
+from google.auth.transport import requests as google_requests
+from google.oauth2 import id_token
 from pwdlib import PasswordHash
 from pydantic import BaseModel, EmailStr, SecretStr, Field
 from sqlalchemy import delete, select
@@ -30,6 +33,10 @@ class Login(BaseModel):
 
 class Registration(Login):
     password: SecretStr = Field(min_length=8, max_length=256)
+
+
+class GoogleSignIn(BaseModel):
+    credential: str = Field(min_length=1, max_length=8192)
 
 
 def token_hash(token: str) -> str:
@@ -112,11 +119,12 @@ def login(payload: Login, session: Database, request: Request, response: Respons
         )
         if account and account.blocked_until and account.blocked_until > now:
             raise HTTPException(429, "Too many attempts. Try again in 10 minutes.")
+        # Google-only accounts have no password; verify the dummy so timing matches.
+        stored_hash = account.password_hash if account else None
         valid = hashes.verify(
-            payload.password.get_secret_value(),
-            account.password_hash if account else dummy_hash,
+            payload.password.get_secret_value(), stored_hash or dummy_hash
         )
-        if account and valid:
+        if stored_hash and valid:
             account.failures = 0
             account.blocked_until = None
             start_session(session, account.user_id, request, response)
@@ -127,6 +135,58 @@ def login(payload: Login, session: Database, request: Request, response: Respons
                 account.failures = 0
                 account.blocked_until = now + timedelta(minutes=10)
     raise HTTPException(401, "Check your email and password.")
+
+
+def verified_google_email(credential: str) -> str:
+    client_id = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+    # An empty audience would accept tokens issued to any application.
+    if not client_id:
+        raise HTTPException(503, "Google sign-in is not configured.")
+    rejected = HTTPException(401, "Google sign-in could not be verified.")
+    try:
+        claims = id_token.verify_oauth2_token(
+            credential, google_requests.Request(), client_id
+        )
+    except TransportError:
+        raise HTTPException(503, "Google sign-in is temporarily unavailable.") from None
+    except (ValueError, GoogleAuthError):
+        raise rejected from None
+    email = claims.get("email")
+    if claims.get("email_verified") is not True or not email:
+        raise rejected
+    return email.lower()
+
+
+@router.post("/google")
+def google_sign_in(
+    payload: GoogleSignIn, session: Database, request: Request, response: Response
+):
+    email = verified_google_email(payload.credential)
+    try:
+        with session.begin():
+            account = session.scalar(
+                select(Credential).where(Credential.email == email).with_for_update()
+            )
+            if account is None:
+                user = User()
+                session.add(user)
+                session.flush()
+                account = Credential(user_id=user.id, email=email)
+                session.add(account)
+            elif account.password_hash:
+                # Registration never proved who owns this address, Google just did:
+                # drop the earlier password and sessions so nobody else keeps access.
+                account.password_hash = None
+                session.execute(
+                    delete(LoginSession).where(LoginSession.user_id == account.user_id)
+                )
+            account.failures = 0
+            account.blocked_until = None
+            session.flush()
+            start_session(session, account.user_id, request, response)
+    except IntegrityError:
+        raise HTTPException(409, "Unable to sign in. Please try again.") from None
+    return {"signed_in": True}
 
 
 @router.post("/logout", status_code=204)
