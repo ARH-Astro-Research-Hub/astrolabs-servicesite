@@ -131,7 +131,13 @@ Existing development profiles retain their original owner. Fresh accounts start 
 On databases that already have the chart schema, apply
 `backend/migrations/002_accounts.sql` once. Then apply
 `backend/migrations/003_profile_birth_details.sql` before starting this version; `init_db`
-does not add columns to existing tables. The additive
+does not add columns to existing tables.
+
+For Sign in with Google, apply `backend/migrations/004_google_accounts.sql` once. Create
+an OAuth web client in Google Cloud with `http://localhost:3000` (and your deployed origin)
+as authorised JavaScript origins. Set its client ID as `GOOGLE_CLIENT_ID` in `backend/.env`
+and `NEXT_PUBLIC_GOOGLE_CLIENT_ID` in `frontend/.env.local`, then restart both. The first
+Google sign-in to an existing password account removes that password. The additive
 `uv run --env-file .env python -m scripts.init_db` also creates the missing tables.
 
 To save a chart, send `{"label":"Self","birth":{...}}` to

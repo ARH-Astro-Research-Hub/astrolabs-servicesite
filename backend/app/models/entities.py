@@ -63,7 +63,8 @@ class Credential(Base):
         ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
     email: Mapped[str] = mapped_column(String(254), unique=True)
-    password_hash: Mapped[str] = mapped_column(String(255))
+    # None for accounts that sign in with Google only.
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     failures: Mapped[int] = mapped_column(default=0, server_default="0")
     blocked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
