@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -26,4 +27,5 @@ class ReportResponse(BaseModel):
     report_type: ReportType
     model: str
     report_id: str
+    created_at: datetime
     report: PersonCentricFindings

@@ -237,6 +237,7 @@ def test_postgres_schema():
         "chart_calculations",
         "credentials",
         "login_sessions",
+        "reports",
     }
     sql = "\n".join(
         str(CreateTable(t).compile(dialect=postgresql.dialect()))

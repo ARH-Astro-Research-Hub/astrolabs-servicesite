@@ -9,7 +9,7 @@ from app.models.report import CreateReportRequest, DownloadReportRequest, Report
 from app.controllers.auth.router import require_user
 from app.services.profiles import load_profile
 from app.services.report_pdf import natal_pdf
-from app.services.reports import get_natal_report, get_report
+from app.services.reports import get_report
 
 router = APIRouter(prefix="/api/v1/reports", tags=["Reports"])
 
@@ -22,7 +22,7 @@ def create_report(
 ) -> ReportResponse:
     with session.begin():
         profile = load_profile(session, owner, payload.profile_id)
-    return get_report(owner, payload.profile_id, payload.report_type, profile.chart)
+    return get_report(session, owner, payload.profile_id, payload.report_type, profile.chart)
 
 
 @router.post(
@@ -37,11 +37,11 @@ def download_report(
 ) -> Response:
     with session.begin():
         profile = load_profile(session, owner, payload.profile_id)
-    report = get_natal_report(
-        owner, payload.profile_id, payload.report_type, profile.chart, payload.report_id
+    report = get_report(
+        session, owner, payload.profile_id, payload.report_type, profile.chart, payload.report_id
     )
     return Response(
-        content=natal_pdf(profile.label, report),
+        content=natal_pdf(profile.label, report, profile.chart.data),
         media_type="application/pdf",
         headers={
             "Content-Disposition": 'attachment; filename="astra-natal-overview.pdf"'

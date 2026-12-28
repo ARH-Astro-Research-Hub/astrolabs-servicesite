@@ -13,6 +13,21 @@ def readable_date(moment: date) -> str:
     return f"{moment.day} {moment:%b %Y}"
 
 
+HEADINGS = (
+    "Lagna & Core Identity",
+    "Planets & Derived Relationships",
+    "Active & Upcoming Dasha Stack",
+    "Ashtakavarga Summary (SAV & Key BAV)",
+)
+
+
+def dossier_facts(dossier: str) -> list[str]:
+    """Every line that states something about the chart; reports may cite only these."""
+    return list(dict.fromkeys(
+        line for line in dossier.splitlines() if line and line not in HEADINGS
+    ))
+
+
 def build_chart_dossier(chart: ChartData, reference_date: date | None = None) -> str:
     """Render the supplied chart, evaluating dasha periods at midnight UTC."""
     day = reference_date or datetime.now(timezone.utc).date()
@@ -22,12 +37,12 @@ def build_chart_dossier(chart: ChartData, reference_date: date | None = None) ->
     lagna = chart.lagna.position
     lagna_lord = chart.planets[lagna.rashi_lord]
     lines = [
-        "Lagna & Core Identity",
+        HEADINGS[0],
         f"Lagna: {lagna.rashi} ({lagna.degree_in_rashi:.2f}°) | {lagna.nakshatra} P{lagna.pada}",
         f"Lagna lord: {lagna_lord.name} in H{lagna_lord.house} "
         f"({positions[lagna_lord.name].rashi})",
         "",
-        "Planets & Derived Relationships",
+        HEADINGS[1],
     ]
     aspects = []
     for name, position in positions.items():
@@ -45,14 +60,14 @@ def build_chart_dossier(chart: ChartData, reference_date: date | None = None) ->
             f"H{sign_at_count(planet.house, count)}"
             for count in FULL_ASPECT_COUNTS.get(name, (7,))
         )
-        aspects.append(f"{name}: {targets}")
+        aspects.append(f"{name} aspects {targets}")
     conjunctions = []
     for house in houses:
         members = [name for name in house.planets if name in positions]
         if len(members) >= 2:
-            conjunctions.append(f"H{house.house_num} ({', '.join(members)})")
-    lines.append(f"Conjunctions: {'; '.join(conjunctions) or 'None'}")
-    lines.append(f"Vedic Aspects (target houses): {'; '.join(aspects)}")
+            conjunctions.append(f"Conjunction in H{house.house_num}: {', '.join(members)}")
+    lines.extend(conjunctions or ["Conjunctions: None"])
+    lines.extend(aspects)
 
     mahadashas = chart.dasha_tree
     antardashas = [(sub, period) for period in mahadashas for sub in period.sub_periods]
@@ -93,40 +108,44 @@ def build_chart_dossier(chart: ChartData, reference_date: date | None = None) ->
     )
     lines.extend([
         "",
-        "Active & Upcoming Dasha Stack",
+        HEADINGS[2],
         f"Reference date: {readable_date(day)}",
         f"Previous Mahadasha: {describe(previous_maha)}",
         f"Previous Antardasha (Mahadasha / Antardasha): {previous}",
         f"Current Mahadasha: {describe(maha)}",
         f"Current Antardasha: {describe(antar)}",
         f"Current Pratyantardasha: {describe(pratyantar)}",
-        "Next Antardashas (Mahadasha / Antardasha): "
-        + ("; ".join(f"{parent.planet} / {describe(sub)}" for sub, parent in upcoming)
-           or "Unavailable"),
+        *(
+            f"Next Antardasha (Mahadasha / Antardasha): {parent.planet} / {describe(sub)}"
+            for sub, parent in upcoming
+        ),
     ])
 
     sav = []
     for house in houses:
         score = chart.sav[house.rashi_num - 1]
         flag = " STRONG" if score >= 30 else " WEAK" if score <= 25 else ""
-        sav.append(f"H{house.house_num} {house.rashi}: {score}{flag}")
+        sav.append(f"SAV H{house.house_num} {house.rashi}: {score}{flag}")
     natal_bav = []
     for name, scores in chart.bav.items():
         house = chart.houses[chart.planets[name].house]
-        natal_bav.append(f"{name} H{house.house_num} {house.rashi}: {scores[house.rashi_num - 1]}")
+        natal_bav.append(
+            f"BAV {name} in own natal house H{house.house_num} {house.rashi}: "
+            f"{scores[house.rashi_num - 1]}"
+        )
     lines.extend([
         "",
-        "Ashtakavarga Summary (SAV & Key BAV)",
-        f"SAV (bindus): {'; '.join(sav)}",
-        f"BAV (bindus in own natal house): {'; '.join(natal_bav)}",
+        HEADINGS[3],
+        *sav,
+        *natal_bav,
     ])
     for name in ("Saturn", "Jupiter"):
         flagged = [
-            f"{sign}: {score} {'HIGH' if score >= 5 else 'LOW'}"
+            f"{name} BAV in {sign}: {score} {'HIGH' if score >= 5 else 'LOW'}"
             for sign, score in zip(SIGNS, chart.bav[name])
             if score >= 5 or score <= 2
         ]
-        lines.append(f"{name} BAV by sign: {'; '.join(flagged) or 'None'}")
+        lines.extend(flagged or [f"{name} BAV by sign: no high or low signs"])
     return "\n".join(lines)
 
 

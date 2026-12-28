@@ -1,6 +1,5 @@
 """Run against a development database with ASTROLABS_TEST_POSTGRES=1."""
 
-import json
 import os
 from unittest.mock import Mock, patch
 from uuid import uuid4
@@ -10,6 +9,7 @@ from fastapi.testclient import TestClient
 from sample_data import PAYLOAD
 from sqlalchemy.orm import Session
 from test_birthchart import sample
+from test_reports import openai_reply
 
 from app.controllers.auth.router import require_user
 from app.database import get_engine, get_session
@@ -38,10 +38,6 @@ def test_dasha_profiles_and_reports_share_calculation(monkeypatch):
         "EphemerisPositions": "outer_ephemeris",
         "AyanamsaDegree": "ayanamsa",
     }
-    report_fields = dict.fromkeys(
-        ("chart_overview", "planetary_themes", "dasha_themes", "ashtakavarga_themes"),
-        "Example interpretation",
-    )
     calls = []
 
     def provider(url, **kwargs):
@@ -58,26 +54,7 @@ def test_dasha_profiles_and_reports_share_calculation(monkeypatch):
             assert "1992-10-25" not in payload
             assert "1992-10-26" not in payload
             assert "Private label" not in payload
-            context = json.loads(payload)
-            document = {
-                "report": report_fields,
-                "section_evidence": {
-                    section: ids[:1]
-                    for section, ids in context["allowed_evidence_by_section"].items()
-                },
-            }
-            response.json.return_value = {
-                "status": "completed",
-                "output": [
-                    {
-                        "type": "message",
-                        "role": "assistant",
-                        "content": [
-                            {"type": "output_text", "text": json.dumps(document)}
-                        ],
-                    }
-                ],
-            }
+            response.json.return_value = openai_reply(request)
         else:
             response.json.return_value = {
                 "Status": "Pass",
@@ -130,7 +107,7 @@ def test_dasha_profiles_and_reports_share_calculation(monkeypatch):
                     )
                     assert profile.status_code == 201, profile.text
                 profile_id = profile.json()["profile_id"]
-                assert len(calls) == 15
+                assert len(calls) == 6
                 duplicate = client.post(
                     "/api/v1/profiles",
                     json={"label": "Private label 10", "birth": birth},
@@ -161,7 +138,7 @@ def test_dasha_profiles_and_reports_share_calculation(monkeypatch):
                 assert client.get("/api/v1/profiles").json() == []
                 assert client.get(f"/api/v1/profiles/{profile_id}").status_code == 404
                 assert client.post("/api/v1/reports", json=request).status_code == 404
-                assert len(calls) == 15
+                assert len(calls) == 6
 
                 assert (
                     client.post("/api/v1/reports/pdf", json=request).status_code == 404
@@ -179,7 +156,7 @@ def test_dasha_profiles_and_reports_share_calculation(monkeypatch):
                 )
                 report = client.post("/api/v1/reports", json=request)
                 assert report.status_code == 200, report.text
-                assert report.json()["report"] == report_fields
+                assert report.json()["report"]["headline"] == "A steady builder"
                 report_id = report.json()["report_id"]
                 pdf = client.post(
                     "/api/v1/reports/pdf", json={**request, "report_id": report_id}
@@ -188,7 +165,10 @@ def test_dasha_profiles_and_reports_share_calculation(monkeypatch):
                 assert pdf.headers["content-type"] == "application/pdf"
                 assert "attachment" in pdf.headers["content-disposition"]
                 assert client.post("/api/v1/reports/pdf", json=request).status_code == 200
-                assert calls[15:] == ["responses"]
+                assert calls[6:] == ["responses"]
+                # Read back from the database: same report, no second OpenAI call.
+                assert client.post("/api/v1/reports", json=request).json() == report.json()
+                assert calls[6:] == ["responses"]
         finally:
             app.dependency_overrides.pop(get_session, None)
             app.dependency_overrides.pop(require_user, None)
