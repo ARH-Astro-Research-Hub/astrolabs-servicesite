@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
+from app.controllers.auth.router import require_user
 from app.database import get_session
 from app.models.chart import AshtakavargaResponse, PlanetAshtakavargaResponse
 from app.schemas import BirthChartRequest
@@ -20,7 +21,10 @@ class BAVPlanet(str, Enum):
     Saturn = "Saturn"
 
 
-router = APIRouter(prefix="/api/v1/astrology/ashtakavarga", tags=["Ashtakavarga"])
+router = APIRouter(
+    prefix="/api/v1/astrology/ashtakavarga", tags=["Ashtakavarga"],
+    dependencies=[Depends(require_user)],
+)
 
 
 @router.post("", response_model=AshtakavargaResponse, operation_id="GetAshtagavarga")

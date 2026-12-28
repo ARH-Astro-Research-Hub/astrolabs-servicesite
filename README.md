@@ -43,7 +43,7 @@ call, and runs in FastAPI's thread pool. Automatic SDK updates are disabled.
 Missing database configuration returns 503 on cached endpoints. Saved profiles
 and reports require a signed-in account.
 
-Interactive docs: http://localhost:8000/docs. Hello world: http://localhost:8000/.
+Interactive docs (off when `ASTRA_HTTPS_ONLY=1`): http://localhost:8000/docs. Hello world: http://localhost:8000/.
 
 ## Local development with Render Postgres
 
@@ -90,11 +90,12 @@ and https://render.com/docs/free#free-postgres.
 | POST | `/api/v1/reports` | Create report | AI natal overview |
 | POST | `/api/v1/reports/pdf` | Download report | PDF attachment for the selected profile and optional report ID |
 
-The astrology endpoints accept the same birth details. Per-planet BAV supports Sun, Moon, Mars,
+The astrology endpoints require a signed-in session cookie and accept the same birth details. Per-planet BAV supports Sun, Moon, Mars,
 Mercury, Jupiter, Venus, and Saturn; Rahu and Ketu are rejected.
 
 ```bash
 curl -X POST http://localhost:8000/api/v1/astrology/birthchart \
+  -b 'astra_session=<value of your session cookie>' \
   -H 'Content-Type: application/json' \
   -d '{
     "birth_date": "1992-10-25",

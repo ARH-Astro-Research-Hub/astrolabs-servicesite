@@ -140,32 +140,38 @@ def sdk_call(method, *args, **kwargs):
         if wait > 0:
             sleep(wait)
 
-        # The installed SDK uses a class-wide timeout. Keep its update and the
-        # request under the same lock, and restore it for other SDK consumers.
-        timeout = Calculate.GetTimeout()
-        Calculate.SetTimeout(min(_request_timeout, _remaining(deadline)))
-        try:
-            _next_call = monotonic() + _min_interval
-            result = method(*args, **kwargs)
-        except HTTPError as exc:
-            response = exc.response
-            if response is not None and response.status_code == 429:
+        for attempt in (1, 2):
+            # The installed SDK uses a class-wide timeout. Keep its update and the
+            # request under the same lock, and restore it for other SDK consumers.
+            timeout = Calculate.GetTimeout()
+            Calculate.SetTimeout(min(_request_timeout, _remaining(deadline)))
+            try:
+                _next_call = monotonic() + _min_interval
+                result = method(*args, **kwargs)
+                break
+            except HTTPError as exc:
+                response = exc.response
+                if response is None or response.status_code != 429:
+                    raise AstrologyUnavailable from exc
                 retry_after = _retry_after(response.headers.get("Retry-After"))
                 _next_call = max(_next_call, monotonic() + retry_after)
-                raise AstrologyRateLimited from exc
-            raise AstrologyUnavailable from exc
-        except Timeout as exc:
-            raise AstrologyTimeout from exc
-        except (
-            RequestException,
-            RuntimeError,
-            ValueError,
-            TypeError,
-            AttributeError,
-        ) as exc:
-            raise AstrologyUnavailable from exc
-        finally:
-            Calculate.SetTimeout(timeout)
+                # Retry once, and only if the wait fits inside the deadline.
+                wait = _next_call - monotonic()
+                if attempt == 2 or wait >= _remaining(deadline):
+                    raise AstrologyRateLimited from exc
+                sleep(wait)
+            except Timeout as exc:
+                raise AstrologyTimeout from exc
+            except (
+                RequestException,
+                RuntimeError,
+                ValueError,
+                TypeError,
+                AttributeError,
+            ) as exc:
+                raise AstrologyUnavailable from exc
+            finally:
+                Calculate.SetTimeout(timeout)
         _remaining(deadline)
         return result
     finally:

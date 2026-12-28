@@ -3,6 +3,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock, patch
 
+from uuid import uuid4
+
 import pytest
 from fastapi.testclient import TestClient
 from sample_data import PAYLOAD
@@ -10,6 +12,7 @@ from sqlalchemy.dialects import postgresql
 from sqlalchemy.schema import CreateTable
 
 from app import config
+from app.controllers.auth.router import require_user
 from app.database import get_session
 from app.main import app
 from app.models.entities import Base
@@ -100,6 +103,7 @@ def test_bulk_orchestration():
     assert legacy.planets["Sun"].longitude_speed_deg_per_day is None
 
     app.dependency_overrides[get_session] = lambda: MagicMock()
+    app.dependency_overrides[require_user] = uuid4
     try:
         with (
             TestClient(app) as client,
@@ -174,6 +178,7 @@ def test_section_cache_and_reuse():
 
 def test_controllers():
     app.dependency_overrides[get_session] = lambda: Mock()
+    app.dependency_overrides[require_user] = uuid4
     data = parse_ashtakavarga(sample("bav"), sample("sav"))
     try:
         with (
