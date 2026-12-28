@@ -81,7 +81,7 @@ export default function Login() {
               name="password"
               required
               maxLength={256}
-              minLength={register ? 12 : 1}
+              minLength={register ? 8 : 1}
               autoComplete={register ? "new-password" : "current-password"}
               aria-describedby={register ? "password-hint" : undefined}
               className={FIELD + " font-sans-warm not-italic"}
@@ -89,7 +89,7 @@ export default function Login() {
           </label>
           {register && (
             <p id="password-hint" className="-mt-2 text-[13px] text-parchment/55">
-              Use at least 12 characters.
+              Use at least 8 characters.
             </p>
           )}
           {error && (

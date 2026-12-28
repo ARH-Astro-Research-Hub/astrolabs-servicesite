@@ -29,7 +29,7 @@ class Login(BaseModel):
 
 
 class Registration(Login):
-    password: SecretStr = Field(min_length=12, max_length=256)
+    password: SecretStr = Field(min_length=8, max_length=256)
 
 
 def token_hash(token: str) -> str:
