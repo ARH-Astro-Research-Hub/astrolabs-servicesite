@@ -1,4 +1,5 @@
 import os
+import sys
 from contextvars import ContextVar
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -8,11 +9,26 @@ from threading import TIMEOUT_MAX, Lock
 from time import monotonic, sleep
 
 os.environ["VEDASTRO_DISABLE_AUTO_UPDATE"] = "1"
+import requests
 from requests.exceptions import HTTPError, RequestException, Timeout
 from vedastro import Ayanamsa, Calculate, GeoLocation, PlanetName, Time  # noqa: F401
 
 from app.config import load_config
 from app.schemas import BirthChartRequest
+
+
+class _KeyHeaderRequests:
+    """The SDK sends the key only in the body, which VedAstro ignores."""
+
+    @staticmethod
+    def post(url, **kwargs):
+        key = Calculate.api_key
+        if key and key != "FreeAPIUser":
+            kwargs["headers"] = {**kwargs.get("headers", {}), "x-api-key": key}
+        return requests.post(url, **kwargs)
+
+
+sys.modules[Calculate.__module__].requests = _KeyHeaderRequests
 
 
 class AstrologyUnavailable(Exception):
