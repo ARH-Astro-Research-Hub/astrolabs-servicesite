@@ -9,7 +9,7 @@ from app.models.planets import CHART_BODIES, TRADITIONAL_GRAHAS
 from app.repositories.charts import canonical_inputs
 from app.schemas import BirthChartRequest
 from app.services.birthchart.outer_planets import (
-    calculate_outer_planets,
+    calculate_ephemeris,
     parse_outer_planets,
 )
 from app.services.vedastro_client import AstrologyUnavailable
@@ -57,7 +57,7 @@ def test_invalid_provider_data_rejected(failure):
 def test_cache_version_and_traditional_set():
     assert (
         canonical_inputs(BirthChartRequest(**PAYLOAD), "Lahiri")["calculation_version"]
-        == 2
+        == 3
     )
     assert len(CHART_BODIES) == 12 and len(TRADITIONAL_GRAHAS) == 9
 
@@ -67,11 +67,11 @@ def test_sdk_outer_request_and_sanitized_parse_failure():
         "app.services.birthchart.outer_planets.sdk_call",
         side_effect=[sample("outer_ephemeris"), sample("ayanamsa")],
     ) as call:
-        result = calculate_outer_planets(BirthChartRequest(**PAYLOAD), 11)
-    assert len(result) == 3
+        result, speeds = calculate_ephemeris(BirthChartRequest(**PAYLOAD), 11)
+    assert len(result) == 3 and len(speeds) == 7
     args = call.call_args_list[0].args
     assert args[1] == "EphemerisPositions"
-    assert args[2]["objects"] == ["Uranus", "Neptune", "Pluto"]
+    assert args[2]["objects"][-3:] == ["Uranus", "Neptune", "Pluto"]
     assert args[2]["time"] == "1992-10-25T14:30:00+05:30"
     with (
         patch(
@@ -80,4 +80,4 @@ def test_sdk_outer_request_and_sanitized_parse_failure():
         ),
         pytest.raises(AstrologyUnavailable),
     ):
-        calculate_outer_planets(BirthChartRequest(**PAYLOAD), 11)
+        calculate_ephemeris(BirthChartRequest(**PAYLOAD), 11)

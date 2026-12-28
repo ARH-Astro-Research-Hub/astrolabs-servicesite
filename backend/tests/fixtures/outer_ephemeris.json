@@ -20,6 +20,66 @@
       "latitudeDegreesPerDay": 2.9751011640582392e-05
     },
     {
+      "object": "Moon",
+      "source": "Moshier",
+      "distanceAu": 0.002459189925813098,
+      "distanceAuPerDay": 1.922028478409472e-05,
+      "longitudeDegrees": 205.75596361910823,
+      "latitudeDegrees": -4.280353219844939,
+      "longitudeDegreesPerDay": 14.443230596795308,
+      "latitudeDegreesPerDay": 0.7017627479146265
+    },
+    {
+      "object": "Mars",
+      "source": "Moshier",
+      "distanceAu": 0.9721565279782538,
+      "distanceAuPerDay": -0.007020194404601631,
+      "longitudeDegrees": 110.71354412865966,
+      "latitudeDegrees": 1.0587549076947682,
+      "longitudeDegreesPerDay": 0.36080808940872916,
+      "latitudeDegreesPerDay": 0.033140000921559006
+    },
+    {
+      "object": "Mercury",
+      "source": "Moshier",
+      "distanceAu": 1.127791457598783,
+      "distanceAuPerDay": -0.016135893876219106,
+      "longitudeDegrees": 234.96655115401708,
+      "latitudeDegrees": -2.5391144845987266,
+      "longitudeDegreesPerDay": 1.2266906834469327,
+      "latitudeDegreesPerDay": -0.06977254600408836
+    },
+    {
+      "object": "Jupiter",
+      "source": "Moshier",
+      "distanceAu": 6.287985915603505,
+      "distanceAuPerDay": -0.007900595065381205,
+      "longitudeDegrees": 183.0675946174946,
+      "latitudeDegrees": 1.102592025387264,
+      "longitudeDegreesPerDay": 0.20196429033909657,
+      "latitudeDegreesPerDay": 0.0017344441542817368
+    },
+    {
+      "object": "Venus",
+      "source": "Moshier",
+      "distanceAu": 1.2764469646357164,
+      "distanceAuPerDay": -0.0059563474755471146,
+      "longitudeDegrees": 246.84440738712303,
+      "latitudeDegrees": -1.2760246000040882,
+      "longitudeDegreesPerDay": 1.21376849082811,
+      "latitudeDegreesPerDay": -0.04614759418125519
+    },
+    {
+      "object": "Saturn",
+      "source": "Moshier",
+      "distanceAu": 9.662928896488244,
+      "distanceAuPerDay": 0.01636030026142493,
+      "longitudeDegrees": 311.8928999304638,
+      "latitudeDegrees": -1.0345200673049855,
+      "longitudeDegreesPerDay": 0.01575319078764166,
+      "latitudeDegreesPerDay": 0.0005290530877513032
+    },
+    {
       "object": "Uranus",
       "source": "Moshier",
       "distanceAu": 19.840397101419345,

@@ -15,6 +15,7 @@ from app import config
 from app.controllers.auth.router import require_user
 from app.database import get_session
 from app.main import app
+from app.models.chart import AshtakavargaData
 from app.models.entities import Base
 from app.repositories.charts import canonical_inputs, input_hash
 from app.schemas import BirthChartRequest
@@ -23,6 +24,7 @@ from app.services.birthchart.parsers import (
     parse_ashtakavarga,
     parse_dasha,
     parse_houses,
+    parse_longitudes,
     parse_planet,
 )
 from app.services.birthchart.service import calculate_birthchart
@@ -50,21 +52,23 @@ def test_real_response_parsers():
     periods = parse_dasha(sample("dasha"))
     assert periods[0].planet == "Mars" and periods[0].sub_periods[0].sub_periods
     assert periods[0].start.isoformat() == "1992-10-25T14:30:00+05:30"
-    ashta = parse_ashtakavarga(sample("bav"), sample("sav"))
+    ashta = parse_ashtakavarga(sample("bav"))
     assert len(ashta.bav) == 7 and sum(ashta.sav) == 337
+    assert ashta.sav == sample("sav")["Sarvashtakavarga"]["Rows"]
+    longitudes = parse_longitudes(sample("all_planet_longitude"))
+    assert longitudes["Sun"] == pytest.approx(planet.longitude, abs=1 / 3600)
 
 
 def test_bulk_orchestration():
     def provider(url, **kwargs):
         name = url.rsplit("/", 1)[-1]
         mapping = {
-            "AllPlanetData": "planets",
+            "AllPlanetLongitude": "all_planet_longitude",
             "EphemerisPositions": "outer_ephemeris",
             "AyanamsaDegree": "ayanamsa",
             "AllHouseLongitudes": "house_longitudes",
             "DasaForLife": "dasha",
             "BhinnashtakavargaChart": "bav",
-            "SarvashtakavargaChart": "sav",
         }
         response = Mock()
         response.json.return_value = {
@@ -79,7 +83,12 @@ def test_bulk_orchestration():
     assert set(chart.planets) >= {"Uranus", "Neptune", "Pluto"}
     assert len(chart.bav) == 7
     assert all(name not in {"Uranus", "Neptune", "Pluto"} for name in chart.bav)
-    assert post.call_count == 15
+    assert post.call_count == 6
+    assert chart.planets["Sun"].position == parse_planet("Sun", sample("planets")).position.model_copy(
+        update={"longitude": chart.planets["Sun"].longitude, "degree_in_rashi": chart.planets["Sun"].position.degree_in_rashi, "degree_in_nakshatra": chart.planets["Sun"].position.degree_in_nakshatra}
+    )
+    assert chart.planets["Rahu"].longitude_speed_deg_per_day is None
+    assert not chart.planets["Rahu"].is_retrograde
     birth = BirthChartRequest(**PAYLOAD)
     assert chart.planets["Uranus"].longitude_speed_deg_per_day is not None
     row = SimpleNamespace(
@@ -101,6 +110,10 @@ def test_bulk_orchestration():
     assert legacy.calculation_metadata == chart.calculation_metadata
     assert legacy.planets["Sun"].position == chart.planets["Sun"].position
     assert legacy.planets["Sun"].longitude_speed_deg_per_day is None
+    row.birth_inputs = {**row.birth_inputs, "calculation_version": 2}
+    old = cache.read_chart(row).calculation_metadata
+    assert old.traditional_longitude_source == "AllPlanetData.PlanetNirayanaLongitude"
+    row.birth_inputs = canonical_inputs(birth, "Lahiri")
 
     app.dependency_overrides[get_session] = lambda: MagicMock()
     app.dependency_overrides[require_user] = uuid4
@@ -163,7 +176,7 @@ def test_section_cache_and_reuse():
     session = Mock()
     session.begin.return_value.__enter__ = Mock()
     session.begin.return_value.__exit__ = Mock(return_value=False)
-    data = parse_ashtakavarga(sample("bav"), sample("sav"))
+    data = parse_ashtakavarga(sample("bav"))
     with (
         patch.object(cache, "locked_calculation", return_value=row),
         patch.object(cache, "calculate_ashtakavarga", return_value=data) as calc,
@@ -179,7 +192,7 @@ def test_section_cache_and_reuse():
 def test_controllers():
     app.dependency_overrides[get_session] = lambda: Mock()
     app.dependency_overrides[require_user] = uuid4
-    data = parse_ashtakavarga(sample("bav"), sample("sav"))
+    data = parse_ashtakavarga(sample("bav"))
     try:
         with (
             TestClient(app) as client,
@@ -237,7 +250,7 @@ def test_bad_ashtakavarga_and_dasha_rejected():
     sav = sample("sav")
     sav["Sarvashtakavarga"]["Rows"][0] = 0
     with pytest.raises(ValueError):
-        parse_ashtakavarga(sample("bav"), sav)
+        AshtakavargaData(bav=parse_ashtakavarga(sample("bav")).bav, sav=sav["Sarvashtakavarga"]["Rows"])
     dasha = sample("dasha")
     dasha["Periods"][1]["ParentId"] = 999999
     with pytest.raises((ValueError, StopIteration)):

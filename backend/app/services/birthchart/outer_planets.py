@@ -1,10 +1,10 @@
-"""Outer-body positions via the SDK's generic ephemeris endpoint."""
+"""Outer-body positions and graha speeds via the generic ephemeris endpoint."""
 
 import math
 
 from app.astro_core.longitude import normalize_longitude
 from app.models.chart import PlanetPosition
-from app.models.planets import OUTER_PLANETS
+from app.models.planets import OUTER_PLANETS, TRADITIONAL_GRAHAS
 from app.services.birthchart.parsers import lagna_from_longitude
 from app.services.vedastro_client import (
     AstrologyUnavailable,
@@ -53,7 +53,21 @@ def parse_outer_planets(ephemeris, ayanamsa, lagna_rashi_num):
     return planets
 
 
-def calculate_outer_planets(birth, lagna_rashi_num):
+# The lunar nodes keep their VedAstro positions, with no speed or retrograde flag.
+MOVING_GRAHAS = tuple(n for n in TRADITIONAL_GRAHAS if n not in ("Rahu", "Ketu"))
+
+
+def parse_graha_speeds(ephemeris):
+    rows = [r for r in ephemeris["positions"] if r["object"] in MOVING_GRAHAS]
+    speeds = {r["object"]: float(r["longitudeDegreesPerDay"]) for r in rows}
+    if len(rows) != len(speeds) or set(speeds) != set(MOVING_GRAHAS):
+        raise ValueError("Expected each moving graha once")
+    if not all(math.isfinite(speed) for speed in speeds.values()):
+        raise ValueError("Invalid graha speed")
+    return speeds
+
+
+def calculate_ephemeris(birth, lagna_rashi_num):
     # The endpoint returns tropical coordinates; root-configured SDK ayanamsa
     # supplies the matching sidereal offset. Speeds describe tropical motion.
     ephemeris = sdk_call(
@@ -61,13 +75,14 @@ def calculate_outer_planets(birth, lagna_rashi_num):
         "EphemerisPositions",
         {
             "time": f"{birth.birth_date}T{birth.birth_time}:00{birth.timezone_offset}",
-            "objects": list(OUTER_PLANETS),
+            "objects": [*MOVING_GRAHAS, *OUTER_PLANETS],
             "frame": "Ecliptic",
             "coordinates": "Spherical",
         },
     )
     ayanamsa = sdk_call(Calculate.AyanamsaDegree, birth_moment(birth))
     try:
-        return parse_outer_planets(ephemeris, ayanamsa, lagna_rashi_num)
+        outer = parse_outer_planets(ephemeris, ayanamsa, lagna_rashi_num)
+        return outer, parse_graha_speeds(ephemeris)
     except (KeyError, TypeError, ValueError) as exc:
         raise AstrologyUnavailable from exc
