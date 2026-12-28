@@ -8,6 +8,11 @@ from app.models.chart import ChartData, DashaPeriod
 from app.models.planets import TRADITIONAL_GRAHAS
 
 
+def readable_date(moment: date) -> str:
+    """'3 Apr 2016'. The model quotes dossier dates verbatim, so no machine timestamps."""
+    return f"{moment.day} {moment:%b %Y}"
+
+
 def build_chart_dossier(chart: ChartData, reference_date: date | None = None) -> str:
     """Render the supplied chart, evaluating dasha periods at midnight UTC."""
     day = reference_date or datetime.now(timezone.utc).date()
@@ -70,9 +75,9 @@ def build_chart_dossier(chart: ChartData, reference_date: date | None = None) ->
     def describe(period: DashaPeriod | None) -> str:
         if period is None:
             return "Unavailable"
-        start = period.start.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
-        end = period.end.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
-        return f"{period.planet} [{start}, {end})"
+        start = readable_date(period.start.astimezone(timezone.utc))
+        end = readable_date(period.end.astimezone(timezone.utc))
+        return f"{period.planet} ({start} to {end})"
 
     maha = active(mahadashas)
     antar = active(maha.sub_periods) if maha else None
@@ -89,7 +94,7 @@ def build_chart_dossier(chart: ChartData, reference_date: date | None = None) ->
     lines.extend([
         "",
         "Active & Upcoming Dasha Stack",
-        f"Reference: {day} 00:00 UTC [start inclusive, end exclusive]",
+        f"Reference date: {readable_date(day)}",
         f"Previous Mahadasha: {describe(previous_maha)}",
         f"Previous Antardasha (Mahadasha / Antardasha): {previous}",
         f"Current Mahadasha: {describe(maha)}",
