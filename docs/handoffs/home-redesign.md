@@ -20,3 +20,9 @@ Apply `backend/migrations/003_profile_birth_details.sql` before starting this ba
 1. `psql "$DATABASE_URL" -f backend/migrations/003_profile_birth_details.sql`, restart the backend.
 2. Add a profile from the drawer and check the card's date, time and place.
 3. Open Life Map, then each chart link, then Log out.
+
+## Follow-ups on this branch
+- Profile card chart links are buttons.
+- The report model receives readable dates (`REPORT_VERSION` 3); restart the backend and regenerate reports.
+- Birth chart (North/South Indian toggle), Dasha timeline and Ashtakavarga pages redesigned, with `ui/site-header.tsx` shared with the main page. Old `style.css` class rules and `ui/icons.tsx` removed.
+- Manual check: from a profile card open each chart page, toggle North/South, expand a Dasha period, switch to a BAV table.
