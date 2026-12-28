@@ -179,15 +179,16 @@ export function Home({ requested, startCreating }: { requested?: string; startCr
                   </button>
                   <nav
                     aria-label={`Chart services for ${profile.label}`}
-                    className="mt-4 flex flex-wrap gap-x-5 gap-y-1 border-t border-charcoal/12 pt-4"
+                    className="mt-4 flex flex-wrap gap-2 border-t border-charcoal/12 pt-4"
                   >
                     {services.map((service) => (
                       <Link
                         key={service.slug}
                         href={serviceUrl(service.slug, profile.profile_id)}
-                        className="font-serif-editorial italic text-[15px] text-brass hover:text-charcoal"
+                        className="group flex min-h-11 flex-auto items-center whitespace-nowrap justify-between gap-2 border border-brass/45 px-3 text-[13px] font-medium text-charcoal transition-colors hover:border-brass hover:bg-parchment-deep active:bg-brass-light/40 focus-visible:outline-brass"
                       >
                         {service.title}
+                        <span aria-hidden="true" className="text-brass transition-transform group-hover:translate-x-0.5">→</span>
                       </Link>
                     ))}
                   </nav>
