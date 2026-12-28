@@ -179,49 +179,6 @@ form small {
   color: var(--soft);
   margin-top: -13px;
 }
-.login {
-  min-height: 100svh;
-  display: grid;
-  grid-template-columns: 1.12fr 1fr;
-  align-items: center;
-  max-width: 1600px;
-  margin: auto;
-}
-.login-art {
-  align-self: stretch;
-  position: relative;
-  display: flex;
-  align-items: center;
-  overflow: hidden;
-  background: #0a0a11;
-}
-.login-art .wordmark {
-  position: absolute;
-  z-index: 1;
-  top: 40px;
-  left: var(--gutter);
-}
-.login-art img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  position: absolute;
-  inset: 0;
-}
-.login-form {
-  width: min(76%, 390px);
-  margin: auto;
-  padding: 60px 0;
-}
-.login-form h1 {
-  margin-bottom: 30px;
-}
-.login-form form {
-  gap: 23px;
-}
-.login-form .text-action {
-  margin-top: 13px;
-}
 .shell {
   max-width: 1640px;
   margin: auto;
@@ -604,27 +561,6 @@ abbr {
   background: var(--gold);
 }
 @media (max-width: 760px) {
-  .login {
-    display: block;
-    max-width: 490px;
-  }
-  .login-art {
-    height: clamp(225px, 38svh, 345px);
-  }
-  .login-art img {
-    object-position: 55% 49%;
-  }
-  .login-art .wordmark {
-    top: 24px;
-  }
-  .login-form {
-    width: 100%;
-    padding: 21px var(--gutter) 35px;
-  }
-  .login-form h1 {
-    font-size: 49px;
-    margin-bottom: 20px;
-  }
   .mast {
     padding: 17px var(--gutter);
   }
