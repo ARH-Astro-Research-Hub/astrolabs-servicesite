@@ -82,3 +82,18 @@ def test_declination_reuses_existing_payload():
     for value in (None, "Unknown", float("nan"), 91):
         data["PlanetDeclination"] = value
         assert parse_planet("Sun", data).equatorial_declination_deg is None
+
+
+@pytest.mark.parametrize(
+    "key, headers", [("paid-key", {"x-api-key": "paid-key"}), ("FreeAPIUser", None)]
+)
+def test_sdk_requests_send_paid_key_as_header(monkeypatch, key, headers):
+    response = Mock()
+    response.json.return_value = {"Status": "Pass", "Payload": {"value": 1}}
+    post = Mock(return_value=response)
+    monkeypatch.setattr(client.requests, "post", post)
+    monkeypatch.setattr(client.Calculate, "api_key", key)
+
+    client.Calculate.call("AyanamsaDegree")
+
+    assert post.call_args.kwargs.get("headers") == headers
