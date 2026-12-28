@@ -176,20 +176,23 @@ contents reset on process restart.
 
 The installed SDK and live service were inspected before implementing parsers:
 
-- `AllPlanetData(PlanetName.All, ...)` returns HTTP 400, so call it once per graha.
+- `AllPlanetLongitude` returns all nine grahas' sidereal longitudes in one call.
+  Sign, nakshatra, pada and whole-sign house are derived locally.
+- `EphemerisPositions` supplies speeds for the seven moving grahas and the outer
+  bodies. Rahu and Ketu carry no speed or retrograde flag.
 - `HouseName.All` is absent; `AllHouseLongitudes` supplies all house cusps in one call.
 - `DasaAtRange` is absent; `DasaForLife(..., "VimshottariJanma", depth=3)` returns
   the supported full-life schedule. Period IDs and parent IDs are rebuilt into a
   tree. Its `Fixed360Days` convention spans 120 × 360 days, rather than 120 calendar
   years. Offset-aware timestamps are retained at Python microsecond precision.
 - BAV: `BhinnashtakavargaChart`, parsing each planet's `Rows`.
-- SAV: `SarvashtakavargaChart`, parsing `Sarvashtakavarga.Rows`.
+- SAV: the per-sign sum of the seven BAV rows.
 
-A cold complete chart uses **15 SDK calls**, not 4–5: 9 planet calls, 1 house call,
-1 dasha call, 2 Ashtakavarga calls, 1 outer-body ephemeris call, and 1 ayanamsa call. A cold Ashtakavarga or per-planet request
-uses 2 calls and caches all seven rows. Existing cached sections are reused;
-Ashtakavarga-first then full-chart needs only 13 additional calls. Cache hits use
-no SDK calls. Free-tier limits can affect a cold chart.
+A cold complete chart uses **6 SDK calls**: planet longitudes, house longitudes,
+ephemeris, ayanamsa, dasha and BAV. A cold Ashtakavarga or per-planet request uses
+1 call and caches all seven rows. Existing cached sections are reused. Cache hits
+use no SDK calls. Charts cached as version 2 keep their stored values, including
+declination, which version 3 charts leave empty.
 
 Captured sample responses and `backend/scripts/inspect_vedastro.py` document the
 actual provider shapes. That script uses fictional example birth inputs and skips

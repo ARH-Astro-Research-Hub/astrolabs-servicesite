@@ -31,11 +31,10 @@ def test_dasha_profiles_and_reports_share_calculation(monkeypatch):
     monkeypatch.setenv("VEDASTRO_MIN_INTERVAL_SECONDS", "0")
     birth = {**PAYLOAD, "birth_date": "1992-10-26"}
     responses = {
-        "AllPlanetData": "planets",
+        "AllPlanetLongitude": "all_planet_longitude",
         "AllHouseLongitudes": "house_longitudes",
         "DasaForLife": "dasha",
         "BhinnashtakavargaChart": "bav",
-        "SarvashtakavargaChart": "sav",
         "EphemerisPositions": "outer_ephemeris",
         "AyanamsaDegree": "ayanamsa",
     }
@@ -113,7 +112,6 @@ def test_dasha_profiles_and_reports_share_calculation(monkeypatch):
                 assert calls == [
                     "DasaForLife",
                     "BhinnashtakavargaChart",
-                    "SarvashtakavargaChart",
                 ]
 
                 app.dependency_overrides.pop(require_user)

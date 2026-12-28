@@ -1,6 +1,7 @@
 import re
 
 from app.astro_core.longitude import LORDS, SIGNS, zodiac_placement
+from app.models.planets import TRADITIONAL_GRAHAS
 from app.models.chart import (
     AshtakavargaData,
     DashaPeriod,
@@ -65,6 +66,19 @@ def parse_planet(name, data):
     )
 
 
+def parse_longitudes(data):
+    """Read "Sun - 188.4, Moon - 181.9, ..." sidereal longitudes."""
+    if not isinstance(data, str):
+        raise ValueError("Invalid planet longitudes")
+    pairs = [item.split(" - ") for item in data.split(",")]
+    longitudes = {name.strip(): float(value) for name, value in pairs}
+    if len(pairs) != len(longitudes) or set(longitudes) != set(TRADITIONAL_GRAHAS):
+        raise ValueError("Expected each traditional graha once")
+    if not all(0 <= value < 360 for value in longitudes.values()):
+        raise ValueError("Invalid sidereal longitude")
+    return longitudes
+
+
 def parse_houses(rows, planets):
     by_number = {int(r["House"].removeprefix("House")): float(r["Mid"]) for r in rows}
     if set(by_number) != set(range(1, 13)):
@@ -116,8 +130,7 @@ def parse_dasha(data):
     return [DashaPeriod.model_validate(r.model_dump()) for r in roots]
 
 
-def parse_ashtakavarga(bav, sav):
-    return AshtakavargaData(
-        bav={name: row["Rows"] for name, row in bav.items()},
-        sav=sav["Sarvashtakavarga"]["Rows"],
-    )
+def parse_ashtakavarga(bav):
+    rows = {name: row["Rows"] for name, row in bav.items()}
+    # Sarvashtakavarga is the per-sign sum of the seven Bhinnashtakavarga rows.
+    return AshtakavargaData(bav=rows, sav=[sum(sign) for sign in zip(*rows.values())])

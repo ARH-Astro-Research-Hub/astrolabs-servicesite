@@ -1,3 +1,3 @@
 """Local derivations from existing chart inputs and provider results."""
 
-CALCULATION_CACHE_VERSION = 2
+CALCULATION_CACHE_VERSION = 3

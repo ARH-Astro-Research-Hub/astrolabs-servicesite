@@ -13,11 +13,19 @@ DASHA_TREE = TypeAdapter(list[DashaPeriod])
 
 
 def read_chart(row):
+    version = row.birth_inputs["calculation_version"]
+    sources = {}
+    if version < 3:
+        sources = {
+            "traditional_longitude_source": "AllPlanetData.PlanetNirayanaLongitude",
+            "traditional_speed_source": "AllPlanetData.PlanetSpeed",
+        }
     return ChartData(
         calculation_metadata=CalculationMetadata(
             ayanamsa=row.ayanamsa,
             birth_instant_utc=row.birth_inputs["instant"],
-            cache_version=row.birth_inputs["calculation_version"],
+            cache_version=version,
+            **sources,
         ),
         **{key: getattr(row, key) for key in CHART_SECTIONS},
     )

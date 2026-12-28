@@ -1,16 +1,15 @@
-from app.models.chart import CalculationMetadata, ChartData
-from app.models.planets import TRADITIONAL_GRAHAS
-from app.services.birthchart.outer_planets import calculate_outer_planets
+from app.models.chart import CalculationMetadata, ChartData, PlanetPosition
+from app.services.birthchart.outer_planets import calculate_ephemeris
 from app.services.birthchart.parsers import (
     parse_ashtakavarga,
     parse_dasha,
     parse_houses,
-    parse_planet,
+    parse_longitudes,
+    lagna_from_longitude,
 )
 from app.services.vedastro_client import (
     AstrologyUnavailable,
     Calculate,
-    PlanetName,
     birth_moment,
     provider_calculation,
     sdk_call,
@@ -21,9 +20,8 @@ from app.services.vedastro_client import (
 def calculate_ashtakavarga(birth):
     moment = birth_moment(birth)
     bav = sdk_call(Calculate.BhinnashtakavargaChart, moment)
-    sav = sdk_call(Calculate.SarvashtakavargaChart, moment)
     try:
-        return parse_ashtakavarga(bav, sav)
+        return parse_ashtakavarga(bav)
     except (KeyError, TypeError, ValueError) as exc:
         raise AstrologyUnavailable from exc
 
@@ -44,16 +42,25 @@ def calculate_dasha(birth):
 def calculate_birthchart(birth, ashtakavarga=None, *, dasha=None):
     moment = birth_moment(birth)
     try:
-        planets = {
-            name: parse_planet(
-                name, sdk_call(Calculate.AllPlanetData, PlanetName[name], moment)
-            )
-            for name in TRADITIONAL_GRAHAS
-        }
-        lagna, houses = parse_houses(
-            sdk_call(Calculate.AllHouseLongitudes, moment), planets
+        longitudes = parse_longitudes(
+            sdk_call(Calculate.AllPlanetLongitude, moment)
         )
-        planets.update(calculate_outer_planets(birth, lagna.rashi_num))
+        lagna, houses = parse_houses(
+            sdk_call(Calculate.AllHouseLongitudes, moment), {}
+        )
+        outer, speeds = calculate_ephemeris(birth, lagna.rashi_num)
+        planets = {}
+        for name, longitude in longitudes.items():
+            position = lagna_from_longitude(longitude)
+            speed = speeds.get(name)
+            planets[name] = PlanetPosition(
+                **position.model_dump(exclude_computed_fields=True),
+                name=name,
+                house=(position.rashi_num - lagna.rashi_num) % 12 + 1,
+                is_retrograde=speed is not None and speed < 0,
+                longitude_speed_deg_per_day=speed,
+            )
+        planets.update(outer)
         # Rebuild house membership with all twelve display bodies.
         for house in houses.values():
             house.planets = [

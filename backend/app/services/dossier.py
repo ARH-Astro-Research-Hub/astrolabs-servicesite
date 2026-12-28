@@ -149,6 +149,6 @@ if __name__ == "__main__":
     chart = ChartData(
         calculation_metadata={"ayanamsa": "Lahiri", "birth_instant_utc": dashas[0].start},
         lagna=lagna, planets=planets, houses=houses, dasha_tree=dashas,
-        **parse_ashtakavarga(sample["bav"], sample["sav"]).model_dump(),
+        **parse_ashtakavarga(sample["bav"]).model_dump(),
     )
     print(build_chart_dossier(chart, date(2026, 12, 25)))

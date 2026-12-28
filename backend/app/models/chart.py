@@ -65,7 +65,7 @@ class PlanetPosition(LagnaData):
         default=None,
         ge=-90,
         le=90,
-        description="VedAstro AllPlanetData.PlanetDeclination, in degrees.",
+        description="Declination in degrees; only on charts cached before version 3.",
     )
 
 
@@ -137,12 +137,14 @@ class CalculationMetadata(BaseModel):
     cache_version: int = CALCULATION_CACHE_VERSION
     position_method: Literal["longitude_half_open"] = "longitude_half_open"
     position_method_version: int = POSITION_METHOD_VERSION
-    traditional_longitude_source: Literal["AllPlanetData.PlanetNirayanaLongitude"] = (
-        "AllPlanetData.PlanetNirayanaLongitude"
-    )
-    traditional_speed_source: Literal["AllPlanetData.PlanetSpeed"] = (
-        "AllPlanetData.PlanetSpeed"
-    )
+    # The AllPlanetData values describe charts cached before version 3.
+    traditional_longitude_source: Literal[
+        "AllPlanetLongitude", "AllPlanetData.PlanetNirayanaLongitude"
+    ] = "AllPlanetLongitude"
+    traditional_speed_source: Literal[
+        "EphemerisPositions.longitudeDegreesPerDay (tropical)",
+        "AllPlanetData.PlanetSpeed",
+    ] = "EphemerisPositions.longitudeDegreesPerDay (tropical)"
     lagna_longitude_source: Literal["AllHouseLongitudes.House1.Mid"] = (
         "AllHouseLongitudes.House1.Mid"
     )
