@@ -11,10 +11,17 @@ import {
 } from "./api";
 import { Icon } from "./icons";
 import { BirthChart, DashaTimeline, Ashtakavarga } from "./readings";
-import { ProfileForm } from "./profile-form";
-import { Report } from "./report";
+import { Home } from "./home";
 
-export function Workspace({
+export function Workspace(props: { slug: string; requested?: string }) {
+  return !props.slug || props.slug === "new-profile" ? (
+    <Home requested={props.requested} startCreating={props.slug === "new-profile"} />
+  ) : (
+    <ServiceView {...props} />
+  );
+}
+
+function ServiceView({
   slug,
   requested,
 }: {
@@ -25,10 +32,7 @@ export function Workspace({
   const [saved, setSaved] = useState<Saved>();
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
-  const newProfile = slug === "new-profile";
-  const title = newProfile
-    ? "New birth profile"
-    : services.find((s) => s.slug === slug)?.title || "Your services";
+  const title = services.find((s) => s.slug === slug)?.title;
   const active =
     profiles?.find((p) => p.profile_id === requested) ??
     (!requested ? profiles?.[0] : undefined);
@@ -48,7 +52,7 @@ export function Workspace({
           throw new Error(
             "This profile is unavailable. Choose another profile.",
           );
-        if (profile && slug && !newProfile) {
+        if (profile) {
           setSaved(
             await (
               await api(
@@ -65,7 +69,7 @@ export function Workspace({
     }
     load();
     return () => controller.abort();
-  }, [requested, slug, newProfile, retry]);
+  }, [requested, retry]);
   async function logout() {
     try {
       await api("auth/logout", {});
@@ -91,15 +95,13 @@ export function Workspace({
         </details>
       </header>
       <div className="content">
-        {slug && (
-          <Link className="back" href={home}>
-            <Icon name="back" />
-            Your services
-          </Link>
-        )}
+        <Link className="back" href={home}>
+          <Icon name="back" />
+          Your services
+        </Link>
         <div className="page-heading">
           <h1>{title}</h1>
-          {!newProfile && !!profiles?.length && (
+          {!!profiles?.length && (
             <label className="select-wrap">
               Profile:
               <select
@@ -139,33 +141,13 @@ export function Workspace({
           </div>
         ) : !profiles ? (
           <p role="status">Loading profiles…</p>
-        ) : newProfile ? (
-          <ProfileForm />
         ) : !active ? (
           <div className="empty">
             <h2>Create your first profile</h2>
-            <p>
-              Save your birth details to open your chart, timeline and free
-              report.
-            </p>
+            <p>Save your birth details to open your chart and timeline.</p>
             <Link className="primary" href="/services/new-profile">
               Add birth profile
             </Link>
-          </div>
-        ) : !slug ? (
-          <div className="service-grid">
-            <nav aria-label="Chart services" className="service-list">
-              {services.map((s) => (
-                <Link key={s.slug} href={serviceUrl(s.slug, active.profile_id)}>
-                  <span>
-                    <strong>{s.title}</strong>
-                    <small>{s.description}</small>
-                  </span>
-                  <Icon name="arrow" />
-                </Link>
-              ))}
-            </nav>
-            <Report key={active.profile_id} profile={active} />
           </div>
         ) : !saved ? (
           <p role="status">Opening your saved chart…</p>

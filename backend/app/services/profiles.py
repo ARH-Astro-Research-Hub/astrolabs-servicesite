@@ -11,7 +11,12 @@ from app.services.birthchart.cache import CHART_SECTIONS, ensure_full_chart, rea
 
 def summarize(profile):
     return ProfileSummary(
-        profile_id=profile.id, label=profile.name, created_at=profile.created_at
+        profile_id=profile.id,
+        label=profile.name,
+        created_at=profile.created_at,
+        birth_date=profile.birth_date,
+        birth_time=profile.birth_time,
+        birth_place=profile.birth_place,
     )
 
 
@@ -21,7 +26,14 @@ def create_profile(session, owner_id, payload, ayanamsa):
         row = locked_calculation(session, payload.birth, ayanamsa)
         profile = session.scalars(
             insert(Profile)
-            .values(user_id=owner_id, name=payload.label, calculation_id=row.id)
+            .values(
+                user_id=owner_id,
+                name=payload.label,
+                calculation_id=row.id,
+                birth_date=payload.birth.birth_date,
+                birth_time=payload.birth.birth_time,
+                birth_place=payload.birth.location_name,
+            )
             .on_conflict_do_nothing(index_elements=[Profile.user_id, Profile.name])
             .returning(Profile)
         ).one_or_none()

@@ -105,7 +105,7 @@ function saveBlob(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
-export function Report({ profile }: { profile: Profile }) {
+export function Report({ profile, autoStart = false }: { profile: Profile; autoStart?: boolean }) {
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState("");
   const [reading, setReading] = useState<ReportResponse>();
@@ -122,6 +122,12 @@ export function Report({ profile }: { profile: Profile }) {
   const report = current?.report;
 
   useEffect(() => () => controller.current?.abort(), []);
+  // Deferred so that React's development double-mount cannot start, abort and then block the request.
+  useEffect(() => {
+    if (!autoStart) return;
+    const timer = window.setTimeout(generate);
+    return () => window.clearTimeout(timer);
+  }, []);
   useEffect(() => {
     if (current) heading.current?.focus();
   }, [current]);
@@ -186,19 +192,34 @@ export function Report({ profile }: { profile: Profile }) {
 
   return (
     <>
-      <aside className="report report-intro" aria-busy={generating}>
-        <h2>Natal overview</h2>
-        <p>AI report for {profile.label}</p>
-        {!current && (
-          <button className="primary" onClick={generate} disabled={generating}>
-            {generating ? "Generating your report…" : error ? "Try again" : "Generate free report"}
-          </button>
-        )}
-        {generating && (
-          <p role="status">Reading your saved chart. This can take a minute.</p>
-        )}
-        {error && <p role="alert" className="error">{error}</p>}
-        {current && <p role="status"><a href="#natal-report" className="text-action">Read your report</a></p>}
+      <aside
+        className="mx-auto max-w-5xl px-6 sm:px-10 pb-14 font-sans-warm text-charcoal"
+        aria-busy={generating}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-4 border border-charcoal/15 bg-parchment-deep p-6">
+          <div>
+            <h2 className="font-serif-editorial text-2xl font-normal">Natal overview · {profile.label}</h2>
+            {generating ? (
+              <p role="status" className="text-[14px] text-umber">Reading your saved chart. This can take a minute.</p>
+            ) : error ? (
+              <p role="alert" className="text-[14px] text-[#9b2c1f]">{error}</p>
+            ) : (
+              <p className="text-[14px] text-umber">{current ? "Your report is ready below." : "AI report from your saved chart."}</p>
+            )}
+          </div>
+          {current ? (
+            <a href="#natal-report" className="text-[14px] text-brass underline underline-offset-4">Read your report</a>
+          ) : (
+            <button
+              type="button"
+              onClick={generate}
+              disabled={generating}
+              className="min-h-11 cursor-pointer rounded-none border-0 bg-brass-light px-6 text-[13.5px] font-medium text-obsidian hover:bg-brass-hover disabled:cursor-wait"
+            >
+              {generating ? "Generating your report…" : error ? "Try again" : "Generate free report"}
+            </button>
+          )}
+        </div>
       </aside>
 
       {current && report && (

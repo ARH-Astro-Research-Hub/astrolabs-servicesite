@@ -1,7 +1,7 @@
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, ForeignKey, String, UniqueConstraint, func
+from sqlalchemy import Date, DateTime, ForeignKey, String, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -45,6 +45,10 @@ class Profile(Base):
         ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
     name: Mapped[str] = mapped_column(String(200))
+    # As entered, for display. Calculations use the shared row's UTC instant.
+    birth_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    birth_time: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    birth_place: Mapped[str | None] = mapped_column(String(200), nullable=True)
     calculation_id: Mapped[UUID] = mapped_column(
         ForeignKey("chart_calculations.id", ondelete="RESTRICT"), index=True
     )
