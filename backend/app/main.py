@@ -1,4 +1,6 @@
+import logging
 import os
+import traceback
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -19,6 +21,24 @@ from app.services.vedastro_client import (
     AstrologyUnavailable,
     initialize_sdk,
 )
+
+
+logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logger = logging.getLogger(__name__)
+
+
+def log_failure(request: Request, exc: BaseException):
+    # Exception messages can carry birth details or emails (SQL parameters), so log
+    # only the types and the code path.
+    cause = exc.__cause__ or getattr(exc, "orig", None)
+    logger.error(
+        "%s %s failed: %s%s\n%s",
+        request.method,
+        request.url.path,
+        type(exc).__name__,
+        f" caused by {type(cause).__name__}" if cause else "",
+        "".join(traceback.format_tb(exc.__traceback__)),
+    )
 
 
 @asynccontextmanager
@@ -48,6 +68,7 @@ app.include_router(reports_router)
 
 @app.exception_handler(AstrologyUnavailable)
 async def provider_error(request: Request, exc: AstrologyUnavailable):
+    log_failure(request, exc)
     timeout = isinstance(exc, AstrologyTimeout)
     return JSONResponse(
         status_code=504 if timeout else 502,
@@ -61,6 +82,7 @@ async def provider_error(request: Request, exc: AstrologyUnavailable):
 
 @app.exception_handler(SQLAlchemyError)
 async def database_error(request: Request, exc: SQLAlchemyError):
+    log_failure(request, exc)
     return JSONResponse(
         status_code=503, content={"detail": "Chart database is unavailable."}
     )

@@ -150,27 +150,23 @@ Dasha, Ashtakavarga, and full charts share one calculation row per input hash.
 A request can populate the Dasha or Ashtakavarga section independently.
 Saving a profile completes any missing sections before committing the profile.
 
-Set both `OPENAI_API_KEY` and `OPENAI_MODEL` in the private `backend/.env`
-after runtime usage is approved. Choose a model supporting Structured Outputs
-on the OpenAI Responses API and restart the backend after changing settings.
-The API sends selected chart evidence and relative Dasha ages with `store: false`.
-The generation request excludes profile identifiers, labels, exact birth times,
-coordinates, and the nested Dasha tree.
+Set `OPENAI_API_KEY` in the private `backend/.env` after runtime usage is approved;
+`OPENAI_MODEL` is optional. The API sends the chart dossier with `store: false`.
+The dossier excludes profile identifiers, labels, birth date and time, and coordinates.
 [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs)
 
-Send `{"profile_id":"<saved profile UUID>","report_type":"natal_overview"}`
-to `POST /api/v1/reports`. The synchronous response includes four text sections,
-`report_id`, chart `evidence`, and `section_evidence` links. Send that same
-payload with the returned `report_id` to `POST /api/v1/reports/pdf` to download
-the same document. An unavailable or expired ID returns 404. A legacy PDF
-request without an ID can generate a report when a cached document is unavailable.
+Apply `backend/migrations/005_reports.sql` once before starting this version.
 
-The private beta uses one worker and an in-memory cache. Reports expire 30
-minutes after generation and may be evicted earlier at 64 entries or lost on
-restart. Cache hits reuse the existing document. New attempts, including
-failures, are capped at four per owner and 24 globally in a rolling hour, with
-at most four simultaneous generations in that process. Limits and cache
-contents reset on process restart.
+Send `{"profile_id":"<saved profile UUID>","report_type":"natal_overview"}`
+to `POST /api/v1/reports`. The first request generates and saves the report; later
+requests return the saved one, including after a restart. A new report is generated
+once the running Antardasha has changed. Each finding lists `receipts`, which can only
+be lines of the chart dossier. This checks the cited facts, not the wording of the
+interpretation. Send the same payload with `report_id` to `POST /api/v1/reports/pdf`
+to download that report. An unknown ID returns 404.
+
+Generation is capped at four per owner and 24 globally in a rolling hour, with at most
+four at once. These limits are held in memory, so run one worker.
 
 ## SDK compatibility and call counts
 

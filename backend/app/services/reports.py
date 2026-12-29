@@ -1,29 +1,29 @@
+import logging
 import os
-from collections import OrderedDict, deque
+from collections import deque
 from concurrent.futures import Future, TimeoutError as FutureTimeout
-from dataclasses import dataclass
+from datetime import datetime, time, timezone
 from pathlib import Path
 from threading import Lock
 from time import monotonic
-from types import SimpleNamespace
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import requests
 from fastapi import HTTPException
-from pydantic import RootModel
 
 from app.models.chart import ChartResponse
 from app.models.person_centric_findings import PersonCentricFindings
 from app.models.report import ReportResponse, ReportType
-from app.services.dossier import build_chart_dossier
+from app.repositories import reports as report_repository
+from app.services.dossier import build_chart_dossier, dossier_facts
+
+logger = logging.getLogger(__name__)
 
 OPENAI_URL = "https://api.openai.com/v1/responses"
 OPENAI_TIMEOUT = (5, 60)
 MAX_OUTPUT_TOKENS = 3000
 DEFAULT_REPORT_MODEL = "gpt-6.1-terra"
 REPORT_VERSION = 3
-REPORT_TTL_SECONDS = 30 * 60
-MAX_REPORTS = 64
 MAX_IN_FLIGHT = 4
 RATE_WINDOW_SECONDS = 60 * 60
 MAX_OWNER_GENERATIONS = 4
@@ -34,7 +34,34 @@ PLAYBOOK = (Path(__file__).resolve().parents[1] / "prompts" / "playbook_v1.md").
 )
 
 
+def _schema(facts: list[str]) -> dict:
+    """Restrict every receipt to a line of the dossier, so evidence cannot be invented."""
+    schema = PersonCentricFindings.model_json_schema()
+    for definition in schema["$defs"].values():
+        receipts = definition["properties"].get("receipts")
+        if receipts:
+            receipts["items"] = {"type": "string", "enum": facts}
+    return schema
+
+
+def cited_receipts(document: PersonCentricFindings) -> list[str]:
+    sections = [
+        document.core_tension,
+        *document.strengths,
+        *document.blind_spots,
+        document.retroactive_check,
+        *document.timing_outlook,
+    ]
+    return [receipt for section in sections for receipt in section.receipts]
+
+
+def _failure(status: int, detail: str, reason: str) -> HTTPException:
+    logger.error("Report generation failed: %s", reason)
+    return HTTPException(status, detail)
+
+
 def _generate(key: str, model: str, dossier: str) -> tuple[str, PersonCentricFindings]:
+    facts = dossier_facts(dossier)
     payload = {
         "model": model,
         "store": False,
@@ -48,7 +75,7 @@ def _generate(key: str, model: str, dossier: str) -> tuple[str, PersonCentricFin
                 "type": "json_schema",
                 "name": "PersonCentricFindings",
                 "strict": True,
-                "schema": PersonCentricFindings.model_json_schema(),
+                "schema": _schema(facts),
             }
         },
     }
@@ -65,89 +92,60 @@ def _generate(key: str, model: str, dossier: str) -> tuple[str, PersonCentricFin
         response.raise_for_status()
         data = response.json()
         if data["status"] != "completed":
-            raise HTTPException(502, "OpenAI returned an incomplete report.")
+            raise _failure(502, "OpenAI returned an incomplete report.", "incomplete response")
         content = []
         for item in data["output"]:
             if item["type"] != "message" or item.get("role") != "assistant":
                 continue
             for part in item["content"]:
                 if part["type"] == "refusal":
-                    raise HTTPException(502, "OpenAI declined to generate the report.")
+                    raise _failure(502, "OpenAI declined to generate the report.", "refusal")
                 if part["type"] == "output_text":
                     content.append(part["text"])
         document = PersonCentricFindings.model_validate_json("".join(content))
+        if not set(cited_receipts(document)) <= set(facts):
+            raise _failure(
+                502, "OpenAI did not return a valid grounded report.", "unknown evidence cited"
+            )
         resolved_model = data.get("model")
         if not isinstance(resolved_model, str) or not resolved_model:
             resolved_model = model
         return resolved_model, document
     except requests.Timeout:
-        raise HTTPException(504, "OpenAI timed out.") from None
+        raise _failure(504, "OpenAI timed out.", "timeout") from None
     except requests.HTTPError as exc:
-        if exc.response is not None and exc.response.status_code == 429:
-            raise HTTPException(503, "OpenAI is temporarily unavailable for reports.") from None
-        raise HTTPException(502, "OpenAI could not generate the report.") from None
-    except (requests.RequestException, KeyError, TypeError, ValueError, AttributeError):
-        raise HTTPException(502, "OpenAI did not return a valid grounded report.") from None
+        status = exc.response.status_code if exc.response is not None else None
+        if status == 429:
+            raise _failure(
+                503, "OpenAI is temporarily unavailable for reports.", "HTTP 429"
+            ) from None
+        raise _failure(502, "OpenAI could not generate the report.", f"HTTP {status}") from None
+    except (requests.RequestException, KeyError, TypeError, ValueError, AttributeError) as exc:
+        # The exception text can quote the report, so only its type is logged.
+        raise _failure(
+            502, "OpenAI did not return a valid grounded report.", type(exc).__name__
+        ) from None
 
 
-@dataclass(frozen=True)
-class ReportScope:
-    owner: UUID
-    profile: UUID
-    chart_hash: str
-    report_type: ReportType
-    version: int = REPORT_VERSION
+class ReportGenerator:
+    """Limits paid generations and joins concurrent requests for the same report."""
 
-
-class ReportCache:
     def __init__(self):
         self._lock = Lock()
-        self._documents: OrderedDict[
-            tuple[ReportScope, str], tuple[float, ReportResponse]
-        ] = OrderedDict()
-        self._pending: dict[tuple[ReportScope, str], Future[ReportResponse]] = {}
+        self._pending: dict[tuple, Future[ReportResponse]] = {}
         self._attempts: deque[tuple[float, UUID]] = deque()
 
-    def _prune(self, now: float):
-        for key, (expiry, _) in list(self._documents.items()):
-            if expiry <= now:
-                del self._documents[key]
-        while self._attempts and self._attempts[0][0] <= now - RATE_WINDOW_SECONDS:
-            self._attempts.popleft()
-
-    def find(self, scope: ReportScope, report_id: str) -> ReportResponse:
-        with self._lock:
-            self._prune(monotonic())
-            for (cached_scope, _), (_, document) in self._documents.items():
-                if cached_scope == scope and document.report_id == report_id:
-                    return document
-        raise HTTPException(404, "This report has expired or is unavailable. Generate a new report.")
-
-    def get_or_create(
-        self, scope: ReportScope, chart: ChartResponse, model: str, api_key: str
-    ) -> ReportResponse:
-        cache_key = (scope, model)
+    def run(self, key: tuple, owner: UUID, saved, produce) -> ReportResponse:
         with self._lock:
             now = monotonic()
-            self._prune(now)
-            if cache_key in self._documents:
-                self._documents.move_to_end(cache_key)
-                return self._documents[cache_key][1]
-            pending = self._pending.get(cache_key)
+            while self._attempts and self._attempts[0][0] <= now - RATE_WINDOW_SECONDS:
+                self._attempts.popleft()
+            pending = self._pending.get(key)
             if pending is None:
                 if len(self._pending) >= MAX_IN_FLIGHT:
                     raise HTTPException(503, "Report generation is busy. Try again later.")
-                owner_attempts = sum(owner == scope.owner for _, owner in self._attempts)
-                if (
-                    len(self._attempts) >= MAX_GLOBAL_GENERATIONS
-                    or owner_attempts >= MAX_OWNER_GENERATIONS
-                ):
-                    raise HTTPException(
-                        429, "Report generation limit reached. Try again later."
-                    )
                 job = Future()
-                self._pending[cache_key] = job
-                self._attempts.append((now, scope.owner))
+                self._pending[key] = job
 
         if pending is not None:
             try:
@@ -156,96 +154,112 @@ class ReportCache:
                 raise HTTPException(504, "Report generation timed out.") from None
 
         try:
-            dossier = build_chart_dossier(chart.data)
-            resolved_model, document = _generate(api_key, model, dossier)
-            response = ReportResponse(
-                profile_id=scope.profile,
-                report_type=scope.report_type,
-                model=resolved_model,
-                report_id=str(uuid4()),
-                report=document,
-            )
+            # Another request may have saved the report since the caller looked.
+            response = saved()
+            if response is None:
+                self._count(owner)
+                response = produce()
         except BaseException as exc:
             with self._lock:
-                job.set_exception(exc)
-                del self._pending[cache_key]
+                del self._pending[key]
+            job.set_exception(exc)
             raise
 
         with self._lock:
-            self._documents[cache_key] = (monotonic() + REPORT_TTL_SECONDS, response)
-            while len(self._documents) > MAX_REPORTS:
-                self._documents.popitem(last=False)
-            job.set_result(response)
-            del self._pending[cache_key]
+            del self._pending[key]
+        job.set_result(response)
         return response
 
+    def _count(self, owner: UUID):
+        with self._lock:
+            owner_attempts = sum(attempt == owner for _, attempt in self._attempts)
+            if (
+                len(self._attempts) >= MAX_GLOBAL_GENERATIONS
+                or owner_attempts >= MAX_OWNER_GENERATIONS
+            ):
+                raise HTTPException(429, "Report generation limit reached. Try again later.")
+            self._attempts.append((monotonic(), owner))
 
-report_cache = ReportCache()
+
+report_generator = ReportGenerator()
+
+
+def _antardasha(chart: ChartResponse, moment: datetime) -> datetime | None:
+    """Start of the Antardasha running on a day, as the dossier evaluates it."""
+    instant = datetime.combine(moment.astimezone(timezone.utc).date(), time.min, timezone.utc)
+    return next(
+        (
+            sub.start
+            for period in chart.data.dasha_tree
+            for sub in period.sub_periods
+            if sub.start <= instant < sub.end
+        ),
+        None,
+    )
+
+
+def _response(row) -> ReportResponse:
+    return ReportResponse(
+        profile_id=row.profile_id,
+        report_type=row.report_type,
+        model=row.model,
+        report_id=str(row.id),
+        created_at=row.created_at,
+        report=row.document,
+    )
 
 
 def get_report(
+    session,
     owner: UUID,
     profile_id: UUID,
     report_type: ReportType,
     chart: ChartResponse,
     report_id: str | None = None,
 ) -> ReportResponse:
-    scope = ReportScope(owner, profile_id, chart.input_hash, report_type)
+    """The caller must have checked that the profile belongs to the owner."""
+    identity = (profile_id, report_type, chart.input_hash, REPORT_VERSION)
+
     if report_id is not None:
-        return report_cache.find(scope, report_id)
+        try:
+            wanted = UUID(report_id)
+        except ValueError:
+            wanted = None
+        with session.begin():
+            row = wanted and report_repository.by_id(session, wanted, *identity)
+            if row:
+                return _response(row)
+        raise HTTPException(404, "This report is unavailable. Generate a new report.")
+
+    def saved() -> ReportResponse | None:
+        with session.begin():
+            row = report_repository.latest(session, *identity)
+            # A report describes "now", so it is replaced once the Antardasha changes.
+            if row and _antardasha(chart, row.created_at) == _antardasha(
+                chart, datetime.now(timezone.utc)
+            ):
+                return _response(row)
+        return None
+
+    if document := saved():
+        return document
     api_key = os.environ.get("OPENAI_API_KEY", "").strip()
     model = os.environ.get("OPENAI_MODEL", "").strip() or DEFAULT_REPORT_MODEL
     if not api_key:
         raise HTTPException(503, "Reporting requires OPENAI_API_KEY.")
-    return report_cache.get_or_create(scope, chart, model, api_key)
 
+    def produce() -> ReportResponse:
+        resolved_model, findings = _generate(api_key, model, build_chart_dossier(chart.data))
+        with session.begin():
+            row = report_repository.add(
+                session,
+                profile_id=profile_id,
+                report_type=report_type,
+                input_hash=chart.input_hash,
+                version=REPORT_VERSION,
+                model=resolved_model[:128],
+                document=findings.model_dump(),
+            )
+            return _response(row)
 
-def get_natal_report(
-    owner: UUID,
-    profile_id: UUID,
-    report_type: ReportType,
-    chart: ChartResponse,
-    report_id: str | None = None,
-) -> SimpleNamespace:
-    # The existing PDF exporter consumes a four-section rendering of the cached report.
-    findings = get_report(owner, profile_id, report_type, chart, report_id).report
-    core = findings.core_tension
-    retro = findings.retroactive_check
-    personal = [*findings.strengths, *findings.blind_spots]
-    timing = findings.timing_outlook
-    receipts = {
-        "chart_overview": core.receipts,
-        "planetary_themes": [receipt for finding in personal for receipt in finding.receipts],
-        "dasha_themes": [
-            *retro.receipts,
-            *(receipt for window in timing for receipt in window.receipts),
-        ],
-    }
-    receipts["ashtakavarga_themes"] = [
-        receipt
-        for section in receipts.values()
-        for receipt in section
-        if "SAV" in receipt.upper() or "BAV" in receipt.upper()
-    ]
-    evidence = {
-        receipt: SimpleNamespace(id=str(index), label="Chart evidence", detail=receipt)
-        for index, receipt in enumerate(
-            dict.fromkeys(receipt for section in receipts.values() for receipt in section), 1
-        )
-    }
-    return SimpleNamespace(
-        report=SimpleNamespace(
-            chart_overview=f"{findings.headline}\n\n{core.title}\n{core.verdict}",
-            planetary_themes="\n\n".join(f"{item.title}\n{item.verdict}" for item in personal),
-            dasha_themes="\n\n".join([
-                f"{retro.window}\n{retro.likely_theme}",
-                *(f"{window.window}\n{window.focus}\n{window.caution}" for window in timing),
-            ]),
-            ashtakavarga_themes="",
-        ),
-        evidence=list(evidence.values()),
-        section_evidence=RootModel({
-            section: [evidence[receipt].id for receipt in dict.fromkeys(items)]
-            for section, items in receipts.items()
-        }),
-    )
+    return report_generator.run(identity, owner, saved, produce)

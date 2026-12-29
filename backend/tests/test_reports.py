@@ -1,6 +1,6 @@
 import json
 from concurrent.futures import Future, ThreadPoolExecutor
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from threading import Event
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock
@@ -20,44 +20,47 @@ from app.models.chart import ChartResponse
 from app.schemas import BirthChartRequest
 from app.services import reports
 from app.services.birthchart import outer_planets, service
-
-SECTION_TEXT = dict.fromkeys(reports.SECTION_PREFIXES, "A reflective theme.")
+from app.services.dossier import build_chart_dossier, dossier_facts
 
 
 @pytest.fixture
 def chart(monkeypatch):
-    samples = {
+    responses = {
+        "AllPlanetLongitude": "all_planet_longitude",
+        "AllHouseLongitudes": "house_longitudes",
         "DasaForLife": "dasha",
         "BhinnashtakavargaChart": "bav",
-        "SarvashtakavargaChart": "sav",
-        "AllHouseLongitudes": "house_longitudes",
         "call": "outer_ephemeris",
         "AyanamsaDegree": "ayanamsa",
     }
 
     def sdk_call(method, *args, **kwargs):
-        if method.__name__ == "AllPlanetData":
-            data = sample("planets")
-            degrees = {"Sun": 185, "Mars": 35, "Venus": 8}
-            data["PlanetNirayanaLongitude"]["TotalDegrees"] = degrees.get(args[0].name, 128)
-            return data
-        return sample(samples[method.__name__])
+        return sample(responses[method.__name__])
 
     monkeypatch.setattr(service, "sdk_call", sdk_call)
     monkeypatch.setattr(outer_planets, "sdk_call", sdk_call)
     data = service.calculate_birthchart(BirthChartRequest(**PAYLOAD))
-    # The provider's first period starts a year after the birth instant in this fixture.
-    data.calculation_metadata.birth_instant_utc -= timedelta(days=365)
     return ChartResponse(input_hash="private-hash", ayanamsa="Lahiri", data=data)
 
 
-def mock_response(request):
-    context = json.loads(request["input"][1]["content"])
-    evidence = context["allowed_evidence_by_section"]
-    body = {
-        "report": SECTION_TEXT,
-        "section_evidence": {section: ids[:1] for section, ids in evidence.items()},
+def findings(receipt):
+    def finding(title):
+        return {"title": title, "verdict": "You steady the room.", "receipts": [receipt]}
+
+    window = {"window": "Now", "focus": "Build.", "caution": "Rushing.", "receipts": [receipt]}
+    return {
+        "headline": "A steady builder",
+        "core_tension": finding("Pace <and> patience"),
+        "strengths": [finding("Focus"), finding("Care")],
+        "blind_spots": [finding("Haste"), finding("Doubt")],
+        "retroactive_check": {"window": "Before", "likely_theme": "Change.", "receipts": [receipt]},
+        "timing_outlook": [window, window],
     }
+
+
+def openai_reply(request, receipt=None):
+    facts = dossier_facts(request["input"][1]["content"])
+    body = findings(receipt or facts[0])
     return {
         "status": "completed",
         "model": "test-model-snapshot",
@@ -72,47 +75,59 @@ def mock_response(request):
     }
 
 
-def test_report_and_same_document_pdf(monkeypatch, chart):
-    cache = reports.ReportCache()
-    monkeypatch.setattr(reports, "report_cache", cache)
+class FakeRepository:
+    """Stands in for app.repositories.reports."""
+
+    def __init__(self):
+        self.rows = []
+
+    def latest(self, session, profile_id, report_type, input_hash, version):
+        matches = [
+            row for row in self.rows
+            if (row.profile_id, row.report_type, row.input_hash, row.version)
+            == (profile_id, report_type, input_hash, version)
+        ]
+        return matches[-1] if matches else None
+
+    def by_id(self, session, report_id, *identity):
+        row = self.latest(session, *identity)
+        return next((r for r in self.rows if row and r.id == report_id), None)
+
+    def add(self, session, **values):
+        row = SimpleNamespace(id=uuid4(), created_at=datetime.now(timezone.utc), **values)
+        self.rows.append(row)
+        return row
+
+
+@pytest.fixture
+def store(monkeypatch):
+    repository = FakeRepository()
+    monkeypatch.setattr(reports, "report_repository", repository)
+    monkeypatch.setattr(reports, "report_generator", reports.ReportGenerator())
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
     monkeypatch.setenv("OPENAI_MODEL", "test-model")
-    now = 100.0
-    monkeypatch.setattr(reports, "monotonic", lambda: now)
-    profile_id, owner, other_owner = uuid4(), uuid4(), uuid4()
+    return repository
+
+
+def mock_openai(monkeypatch, reply=openai_reply):
+    provider = Mock(
+        side_effect=lambda url, **kwargs: Mock(**{"json.return_value": reply(kwargs["json"])})
+    )
+    monkeypatch.setattr(reports.requests, "post", provider)
+    return provider
+
+
+def test_report_is_saved_private_and_downloadable(monkeypatch, chart, store):
+    profile_id, owner = uuid4(), uuid4()
     active_owner = owner
 
     def load_profile(session, user, profile):
         if user != owner or profile != profile_id:
-            raise HTTPException(404, "Profile not found")
+            raise HTTPException(404, "Profile not found.")
         return SimpleNamespace(chart=chart, label="Private label")
 
     monkeypatch.setattr("app.controllers.reports.router.load_profile", load_profile)
-
-    def post(url, **kwargs):
-        assert url == reports.OPENAI_URL
-        assert kwargs["headers"]["Authorization"] == "Bearer test-key"
-        request = kwargs["json"]
-        assert request["model"] == "test-model"
-        assert request["store"] is False and request["max_output_tokens"] == 2400
-        assert request["text"]["format"]["strict"] is True
-        content = request["input"][1]["content"]
-        private_values = (
-            "1992-10-25", "1991-10-26", "private-hash", "Private label", str(profile_id)
-        )
-        for private in private_values:
-            assert private not in content
-        context = json.loads(content)
-        facts = {item["id"]: item["detail"] for item in context["evidence"]}
-        assert "1.00 to" in facts["dasha-1"]
-        assert "Taurus" in facts["planet-mars"]
-        assert "aspect-sun-venus-7" in facts
-        assert "exchange-mars-venus" in facts
-        assert facts["sav-by-sign"].endswith("Total 337.")
-        return Mock(**{"json.return_value": mock_response(request)})
-
-    provider = Mock(side_effect=post)
-    monkeypatch.setattr(reports.requests, "post", provider)
+    provider = mock_openai(monkeypatch)
     app.dependency_overrides[require_user] = lambda: active_owner
     app.dependency_overrides[get_session] = lambda: MagicMock()
     try:
@@ -121,66 +136,79 @@ def test_report_and_same_document_pdf(monkeypatch, chart):
             result = client.post("/api/v1/reports", json=payload)
             assert result.status_code == 200, result.text
             document = result.json()
-            assert document["report"] == SECTION_TEXT
-            assert document["model"] == "test-model-snapshot"
-            export = {**payload, "report_id": document["report_id"]}
+
+            request = provider.call_args.kwargs["json"]
+            assert request["store"] is False
+            content = request["input"][1]["content"]
+            for private in ("1992", "private-hash", "Private label", str(profile_id)):
+                assert private not in content
+            definitions = request["text"]["format"]["schema"]["$defs"]
+            for name in ("Finding", "RetroactiveCheck", "TimingWindow"):
+                allowed = definitions[name]["properties"]["receipts"]["items"]["enum"]
+                assert allowed == dossier_facts(content)
+
+            # A restart loses the generator's memory but not the report.
+            monkeypatch.setattr(reports, "report_generator", reports.ReportGenerator())
+            monkeypatch.delenv("OPENAI_API_KEY")
             assert client.post("/api/v1/reports", json=payload).json() == document
-            for request in (export, payload):
-                pdf = client.post("/api/v1/reports/pdf", json=request)
+            export = {**payload, "report_id": document["report_id"]}
+            for body in (export, payload):
+                pdf = client.post("/api/v1/reports/pdf", json=body)
                 assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF-")
+            for unknown in (str(uuid4()), "not-an-id"):
+                missing = client.post(
+                    "/api/v1/reports/pdf", json={**payload, "report_id": unknown}
+                )
+                assert missing.status_code == 404
 
-            active_owner = other_owner
+            active_owner = uuid4()
+            assert client.post("/api/v1/reports", json=payload).status_code == 404
             assert client.post("/api/v1/reports/pdf", json=export).status_code == 404
-            active_owner = owner
-            assert client.post(
-                "/api/v1/reports/pdf", json={**export, "profile_id": str(uuid4())}
-            ).status_code == 404
-            scope = reports.ReportScope(other_owner, profile_id, chart.input_hash, "natal_overview")
-            with pytest.raises(HTTPException) as error:
-                cache.find(scope, document["report_id"])
-            assert error.value.status_code == 404
-
-            now += reports.REPORT_TTL_SECONDS
-            assert client.post("/api/v1/reports/pdf", json=export).status_code == 404
-            monkeypatch.delenv("OPENAI_MODEL")
-            assert client.post("/api/v1/reports", json=payload).status_code == 503
             provider.assert_called_once()
     finally:
         app.dependency_overrides.pop(require_user, None)
         app.dependency_overrides.pop(get_session, None)
 
 
+def test_report_is_replaced_when_the_antardasha_changes(monkeypatch, chart, store):
+    provider = mock_openai(monkeypatch)
+    owner, profile_id = uuid4(), uuid4()
+    arguments = (MagicMock(), owner, profile_id, "natal_overview", chart)
+    first = reports.get_report(*arguments)
+    # Written during an earlier Antardasha.
+    store.rows[0].created_at -= timedelta(days=365 * 8)
+    second = reports.get_report(*arguments)
+    assert second.report_id != first.report_id
+    assert provider.call_count == 2
+    # The earlier report can still be downloaded.
+    assert reports.get_report(*arguments, first.report_id).report_id == first.report_id
+
+
 @pytest.mark.parametrize(
     "failure,status",
-    [("unknown", 502), ("unrelated", 502), ("refusal", 502), ("incomplete", 502), ("429", 503)],
+    [("invented", 502), ("refusal", 502), ("incomplete", 502), ("429", 503)],
 )
-def test_provider_failures_are_sanitized(monkeypatch, chart, failure, status):
+def test_provider_failures_are_logged_and_sanitized(monkeypatch, chart, caplog, failure, status):
     def post(url, **kwargs):
-        data = mock_response(kwargs["json"])
-        part = data["output"][1]["content"][0]
-        if failure in {"unknown", "unrelated"}:
-            document = json.loads(part["text"])
-            document["section_evidence"]["chart_overview"] = [
-                "secret-id" if failure == "unknown" else "sav-by-sign"
-            ]
-            part["text"] = json.dumps(document)
-        elif failure == "refusal":
-            part.update(type="refusal", refusal="secret refusal")
-        elif failure == "incomplete":
-            data["status"] = "incomplete"
-        else:
+        if failure == "429":
             response = Response()
             response.status_code = 429
             raise HTTPError("secret quota message", response=response)
+        data = openai_reply(kwargs["json"], "secret claim" if failure == "invented" else None)
+        if failure == "refusal":
+            data["output"][1]["content"][0].update(type="refusal", refusal="secret refusal")
+        elif failure == "incomplete":
+            data["status"] = "incomplete"
         return Mock(**{"json.return_value": data})
 
     monkeypatch.setattr(reports.requests, "post", post)
     with pytest.raises(HTTPException) as error:
-        reports._generate("test-key", "test-model", reports.build_evidence(chart))
+        reports._generate("test-key", "test-model", build_chart_dossier(chart.data))
     assert error.value.status_code == status and "secret" not in error.value.detail
+    assert "Report generation failed" in caplog.text and "secret" not in caplog.text
 
 
-def test_concurrent_generation_and_owner_limit(monkeypatch, chart):
+def test_concurrent_requests_share_one_generation_and_the_owner_limit(monkeypatch):
     waiting = Event()
 
     class WaitingFuture(Future):
@@ -188,26 +216,24 @@ def test_concurrent_generation_and_owner_limit(monkeypatch, chart):
             waiting.set()
             return super().result(timeout)
 
-    def post(url, **kwargs):
+    def produce():
         assert waiting.wait(2)
-        return Mock(**{"json.return_value": mock_response(kwargs["json"])})
+        return "report"
 
-    provider = Mock(side_effect=post)
+    producer = Mock(side_effect=produce)
     monkeypatch.setattr(reports, "Future", WaitingFuture)
-    monkeypatch.setattr(reports.requests, "post", provider)
     monkeypatch.setattr(reports, "MAX_OWNER_GENERATIONS", 1)
-    cache = reports.ReportCache()
-    scope = reports.ReportScope(uuid4(), uuid4(), chart.input_hash, "natal_overview")
+    generator = reports.ReportGenerator()
+    owner = uuid4()
     with ThreadPoolExecutor(max_workers=2) as pool:
         jobs = [
-            pool.submit(cache.get_or_create, scope, chart, "test-model", "test-key")
+            pool.submit(generator.run, ("same",), owner, lambda: None, producer)
             for _ in range(2)
         ]
-        assert jobs[0].result(timeout=5).report_id == jobs[1].result(timeout=5).report_id
-    another_profile = reports.ReportScope(
-        scope.owner, uuid4(), chart.input_hash, "natal_overview"
-    )
+        assert [job.result(timeout=5) for job in jobs] == ["report", "report"]
+    # A saved report costs nothing, even once the limit is reached.
+    assert generator.run(("saved",), owner, lambda: "saved", producer) == "saved"
     with pytest.raises(HTTPException) as error:
-        cache.get_or_create(another_profile, chart, "test-model", "test-key")
+        generator.run(("another",), owner, lambda: None, producer)
     assert error.value.status_code == 429
-    provider.assert_called_once()
+    producer.assert_called_once()
