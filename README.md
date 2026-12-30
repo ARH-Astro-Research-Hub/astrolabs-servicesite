@@ -168,6 +168,15 @@ to download that report. An unknown ID returns 404.
 Generation is capped at four per owner and 24 globally in a rolling hour, with at most
 four at once. These limits are held in memory, so run one worker.
 
+## Saturn and Jupiter transits
+
+`backend/app/data/transits_ju_sa_1950_2099.json` holds Lahiri sign intervals from
+VedAstro for 1950-2099. Dates are UTC; an interval ends on the day the next begins,
+and each planet's first and last intervals are cut off by the table's range. The
+report dossier lists the last four years up to today, with no live calls.
+To rebuild it (about 10,000 VedAstro calls, around two hours), from `backend/`:
+`uv run --env-file .env python -m scripts.build_transit_table --cache /tmp/samples.json`
+
 ## SDK compatibility and call counts
 
 The installed SDK and live service were inspected before implementing parsers:
