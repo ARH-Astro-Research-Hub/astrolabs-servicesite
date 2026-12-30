@@ -6,6 +6,7 @@ from app.astro_core.aspects import FULL_ASPECT_COUNTS, sign_at_count
 from app.astro_core.longitude import SIGNS
 from app.models.chart import ChartData, DashaPeriod
 from app.models.planets import TRADITIONAL_GRAHAS
+from app.services.transits import TransitChapter, get_transit_chapters
 
 
 def readable_date(moment: date) -> str:
@@ -18,6 +19,7 @@ HEADINGS = (
     "Planets & Derived Relationships",
     "Active & Upcoming Dasha Stack",
     "Ashtakavarga Summary (SAV & Key BAV)",
+    "Recent & Active Transits (Saturn & Jupiter)",
 )
 
 
@@ -26,6 +28,17 @@ def dossier_facts(dossier: str) -> list[str]:
     return list(dict.fromkeys(
         line for line in dossier.splitlines() if line and line not in HEADINGS
     ))
+
+
+def transit_line(chapter: TransitChapter) -> str:
+    current = " CURRENT" if chapter.is_current else ""
+    sav = f"{chapter.sav} {chapter.sav_flag}" if chapter.sav_flag else str(chapter.sav)
+    bav = f"{chapter.bav} {chapter.bav_flag}" if chapter.bav_flag else str(chapter.bav)
+    return (
+        f"{chapter.planet} | {chapter.sign} [{chapter.start} to {chapter.end}]{current} | "
+        f"H{chapter.house_from_lagna} from Lagna, H{chapter.house_from_moon} from Moon | "
+        f"SAV: {sav} | {chapter.planet} BAV: {bav}"
+    )
 
 
 def build_chart_dossier(chart: ChartData, reference_date: date | None = None) -> str:
@@ -146,6 +159,8 @@ def build_chart_dossier(chart: ChartData, reference_date: date | None = None) ->
             if score >= 5 or score <= 2
         ]
         lines.extend(flagged or [f"{name} BAV by sign: no high or low signs"])
+    if chapters := get_transit_chapters(chart, day):
+        lines.extend(["", HEADINGS[4], *map(transit_line, chapters)])
     return "\n".join(lines)
 
 
