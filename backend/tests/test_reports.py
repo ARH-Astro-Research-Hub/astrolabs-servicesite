@@ -47,14 +47,14 @@ def findings(receipt):
     def finding(title):
         return {"title": title, "verdict": "You steady the room.", "receipts": [receipt]}
 
-    window = {"window": "Now", "focus": "Build.", "caution": "Rushing.", "receipts": [receipt]}
+    past = {"period": "Early 2023 to early 2025", **finding("A stretched season")}
     return {
         "headline": "A steady builder",
         "core_tension": finding("Pace <and> patience"),
         "strengths": [finding("Focus"), finding("Care")],
         "blind_spots": [finding("Haste"), finding("Doubt")],
-        "retroactive_check": {"window": "Before", "likely_theme": "Change.", "receipts": [receipt]},
-        "timing_outlook": [window, window],
+        "past_validations": [past, past],
+        "present_chapter": finding("Right now"),
     }
 
 
@@ -80,6 +80,13 @@ class FakeRepository:
 
     def __init__(self):
         self.rows = []
+        self.saved_ratings = {}
+
+    def ratings(self, session, report_id):
+        return {key[1]: value for key, value in self.saved_ratings.items() if key[0] == report_id}
+
+    def save_rating(self, session, report_id, checkpoint, rating):
+        self.saved_ratings[report_id, checkpoint] = rating
 
     def latest(self, session, profile_id, report_type, input_hash, version):
         matches = [
@@ -143,7 +150,7 @@ def test_report_is_saved_private_and_downloadable(monkeypatch, chart, store):
             for private in ("1992", "private-hash", "Private label", str(profile_id)):
                 assert private not in content
             definitions = request["text"]["format"]["schema"]["$defs"]
-            for name in ("Finding", "RetroactiveCheck", "TimingWindow"):
+            for name in ("Finding", "PastValidation"):
                 allowed = definitions[name]["properties"]["receipts"]["items"]["enum"]
                 assert allowed == dossier_facts(content)
 
@@ -161,7 +168,23 @@ def test_report_is_saved_private_and_downloadable(monkeypatch, chart, store):
                 )
                 assert missing.status_code == 404
 
+            rating = {**export, "checkpoint": 1, "rating": "partially"}
+            assert client.post("/api/v1/reports/feedback", json=rating).status_code == 204
+            rating["rating"] = "spot_on"
+            assert client.post("/api/v1/reports/feedback", json=rating).status_code == 204
+            reloaded = client.post("/api/v1/reports", json=payload).json()
+            assert reloaded["feedback"] == {"1": "spot_on"}
+            for bad, status in (
+                ({"checkpoint": 2}, 422),
+                ({"checkpoint": 3}, 422),
+                ({"rating": "maybe"}, 422),
+                ({"report_id": str(uuid4())}, 404),
+            ):
+                response = client.post("/api/v1/reports/feedback", json={**rating, **bad})
+                assert response.status_code == status, bad
+
             active_owner = uuid4()
+            assert client.post("/api/v1/reports/feedback", json=rating).status_code == 404
             assert client.post("/api/v1/reports", json=payload).status_code == 404
             assert client.post("/api/v1/reports/pdf", json=export).status_code == 404
             provider.assert_called_once()
@@ -237,3 +260,50 @@ def test_concurrent_requests_share_one_generation_and_the_owner_limit(monkeypatc
         generator.run(("another",), owner, lambda: None, producer)
     assert error.value.status_code == 429
     producer.assert_called_once()
+
+
+def with_headline(data, headline):
+    part = data["output"][1]["content"][0]
+    part["text"] = json.dumps({**json.loads(part["text"]), "headline": headline})
+    return data
+
+
+@pytest.mark.parametrize(
+    "prose",
+    ["Saturn tests you", "Your Antardasha shift", "Pressure in H12", "The 12th house", "SAV 20",
+     "A Pisces season"],
+)
+def test_jargon_is_detected_only_in_prose(prose):
+    body = findings("Saturn | Pisces CURRENT | H12 from Lagna | SAV: 20")
+    assert reports.jargon_in(reports.PersonCentricFindings(**body)) == []
+    body["present_chapter"]["verdict"] = prose
+    assert reports.jargon_in(reports.PersonCentricFindings(**body))
+
+
+def test_ordinary_english_is_not_jargon():
+    body = findings("fact")
+    body["headline"] = "You would rather build a house under the sun than march to the moon"
+    assert reports.jargon_in(reports.PersonCentricFindings(**body)) == []
+
+
+def test_jargon_gets_one_rewrite_then_fails(monkeypatch, chart):
+    replies = []
+
+    def reply(request):
+        data = openai_reply(request)
+        replies.append(request)
+        return with_headline(data, "Saturn rules you") if len(replies) == 1 else data
+
+    mock_openai(monkeypatch, reply)
+    dossier = build_chart_dossier(chart.data)
+    _, document = reports._generate("test-key", "test-model", dossier)
+    assert document.headline == "A steady builder"
+    assert len(replies) == 2 and "Saturn" in replies[1]["input"][-1]["content"]
+
+    provider = mock_openai(
+        monkeypatch, lambda request: with_headline(openai_reply(request), "Saturn rules you")
+    )
+    with pytest.raises(HTTPException) as error:
+        reports._generate("test-key", "test-model", dossier)
+    assert error.value.status_code == 502
+    assert provider.call_count == 2

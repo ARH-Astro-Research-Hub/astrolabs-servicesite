@@ -8,7 +8,13 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Table, TableStyle
+from reportlab.platypus import (
+    PageBreak,
+    Paragraph,
+    SimpleDocTemplate,
+    Table,
+    TableStyle,
+)
 
 from app.astro_core.longitude import SIGNS
 from app.models.chart import ChartData
@@ -43,14 +49,6 @@ SUBHEADING = ParagraphStyle(
 
 def _text(value: str, style: ParagraphStyle = BODY) -> Paragraph:
     return Paragraph(escape(value).replace("\n", "<br/>"), style)
-
-
-def _finding(title: str, paragraphs: list[str], receipts: list[str]) -> list:
-    return [
-        _text(title, SUBHEADING),
-        *(_text(paragraph) for paragraph in paragraphs),
-        *(_text("• " + receipt, EVIDENCE) for receipt in dict.fromkeys(receipts)),
-    ]
 
 
 def _ashtakavarga(chart: ChartData) -> Table:
@@ -88,28 +86,39 @@ def natal_pdf(label: str, document: ReportResponse, chart: ChartData) -> bytes:
     )
     findings = document.report
     created = document.created_at
-    core = findings.core_tension
-    retro = findings.retroactive_check
     story = [
         _text("Natal overview", TITLE),
         _text(f"{label} · AI report written {created.day} {created:%b %Y}"),
         _text(findings.headline, HEADING),
-        *_finding(core.title, [core.verdict], core.receipts),
-        _text("Strengths", HEADING),
     ]
+    proof = []
+
+    def section(title: str, verdict: str, receipts: list[str]):
+        story.extend([_text(title, SUBHEADING), _text(verdict)])
+        proof.extend([
+            _text(title, SUBHEADING),
+            *(_text("• " + receipt, EVIDENCE) for receipt in dict.fromkeys(receipts)),
+        ])
+
+    core = findings.core_tension
+    section(core.title, core.verdict, core.receipts)
+    story.append(_text("Strengths", HEADING))
     for item in findings.strengths:
-        story += _finding(item.title, [item.verdict], item.receipts)
+        section(item.title, item.verdict, item.receipts)
     story.append(_text("Blind spots", HEADING))
     for item in findings.blind_spots:
-        story += _finding(item.title, [item.verdict], item.receipts)
-    story.append(_text("Does this ring true?", HEADING))
-    story += _finding(retro.window, [retro.likely_theme], retro.receipts)
-    story.append(_text("Timing outlook", HEADING))
-    for window in findings.timing_outlook:
-        story += _finding(
-            window.window, [window.focus, f"Caution: {window.caution}"], window.receipts
-        )
+        section(item.title, item.verdict, item.receipts)
+    story.append(_text("Your past checkpoints", HEADING))
+    for past in findings.past_validations:
+        section(f"{past.period}: {past.title}", past.verdict, past.receipts)
+    now = findings.present_chapter
+    story.append(_text("Right now", HEADING))
+    section(now.title, now.verdict, now.receipts)
     story += [
+        PageBreak(),
+        _text("Astrological receipts", HEADING),
+        _text("The chart facts behind each section, for readers who want them."),
+        *proof,
         _text("Ashtakavarga", HEADING),
         _text(
             f"Bindus per sign, {chart.calculation_metadata.ayanamsa or 'sidereal'} ayanamsa, "

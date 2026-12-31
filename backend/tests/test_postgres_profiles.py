@@ -168,6 +168,14 @@ def test_dasha_profiles_and_reports_share_calculation(monkeypatch):
                 assert calls[6:] == ["responses"]
                 # Read back from the database: same report, no second OpenAI call.
                 assert client.post("/api/v1/reports", json=request).json() == report.json()
+                rating = {**request, "report_id": report_id, "checkpoint": 0}
+                for value in ("missed", "spot_on"):
+                    saved_rating = client.post(
+                        "/api/v1/reports/feedback", json={**rating, "rating": value}
+                    )
+                    assert saved_rating.status_code == 204, saved_rating.text
+                reread = client.post("/api/v1/reports", json=request).json()
+                assert reread["feedback"] == {"0": "spot_on"}
                 assert calls[6:] == ["responses"]
         finally:
             app.dependency_overrides.pop(get_session, None)

@@ -1,30 +1,28 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { api, message, type Profile, type Saved } from "./api";
-import { dashaPhases, GRAHAS, houseReadings, SIGNS_SANSKRIT } from "./report-data";
+import { dashaPhases, GRAHAS, houseReadings } from "./report-data";
 import {
   AstraEmblem,
   ChartNotesDrawer,
-  DashaTimelineWidget,
   GainsVsRetentionWidget,
-  LifeMomentumCurve,
+  LifeChapters,
   NorthIndianKundliWidget,
   SectionHeading,
   StructuralRadarWidget,
-  type PhaseText,
 } from "./report-widgets";
 
 const REPORT_TYPE = "natal_overview";
 type Finding = { title: string; verdict: string; receipts: string[] };
-type RetroactiveCheck = { window: string; likely_theme: string; receipts: string[] };
-type TimingWindow = { window: string; focus: string; caution: string; receipts: string[] };
+type PastValidation = Finding & { period: string };
+type Rating = "spot_on" | "partially" | "missed";
 type PersonCentricFindings = {
   headline: string;
   core_tension: Finding;
   strengths: Finding[];
   blind_spots: Finding[];
-  retroactive_check: RetroactiveCheck;
-  timing_outlook: TimingWindow[];
+  past_validations: PastValidation[];
+  present_chapter: Finding;
 };
 type ReportResponse = {
   profile_id: string;
@@ -32,6 +30,7 @@ type ReportResponse = {
   model: string;
   report_id: string;
   report: PersonCentricFindings;
+  feedback: Partial<Record<string, Rating>>;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -44,10 +43,8 @@ const hasReceipts = (
   isRecord(value) && Array.isArray(value.receipts) && value.receipts.every(isText);
 const isFinding = (value: unknown): value is Finding =>
   hasReceipts(value) && isText(value.title) && isText(value.verdict);
-const isRetroactiveCheck = (value: unknown): value is RetroactiveCheck =>
-  hasReceipts(value) && isText(value.window) && isText(value.likely_theme);
-const isTimingWindow = (value: unknown): value is TimingWindow =>
-  hasReceipts(value) && isText(value.window) && isText(value.focus) && isText(value.caution);
+const isPastValidation = (value: unknown): value is PastValidation =>
+  isRecord(value) && isText(value.period) && isFinding(value);
 
 const isChart = (value: unknown) =>
   isRecord(value) &&
@@ -69,9 +66,9 @@ function parseReport(body: unknown, profileId: string): ReportResponse {
     !body.report.strengths.every(isFinding) ||
     !Array.isArray(body.report.blind_spots) ||
     !body.report.blind_spots.every(isFinding) ||
-    !isRetroactiveCheck(body.report.retroactive_check) ||
-    !Array.isArray(body.report.timing_outlook) ||
-    !body.report.timing_outlook.every(isTimingWindow)
+    !Array.isArray(body.report.past_validations) ||
+    !body.report.past_validations.every(isPastValidation) ||
+    !isFinding(body.report.present_chapter)
   ) {
     throw new Error("The report response was not in the expected format.");
   }
@@ -88,9 +85,10 @@ function parseReport(body: unknown, profileId: string): ReportResponse {
       core_tension: body.report.core_tension,
       strengths: body.report.strengths,
       blind_spots: body.report.blind_spots,
-      retroactive_check: body.report.retroactive_check,
-      timing_outlook: body.report.timing_outlook,
+      past_validations: body.report.past_validations,
+      present_chapter: body.report.present_chapter,
     },
+    feedback: isRecord(body.feedback) ? (body.feedback as ReportResponse["feedback"]) : {},
   };
 }
 
@@ -224,7 +222,18 @@ export function Report({ profile, autoStart = false }: { profile: Profile; autoS
 
       {current && report && (
         <LifeMapReport
+          key={current.report_id}
           report={report}
+          savedRatings={current.feedback}
+          rate={async (checkpoint, rating) => {
+            await api("reports/feedback", {
+              profile_id: id,
+              report_type: REPORT_TYPE,
+              report_id: current.report_id,
+              checkpoint,
+              rating,
+            });
+          }}
           saved={saved}
           chartState={chartState}
           label={profile.label}
@@ -294,14 +303,76 @@ function Findings({ title, items, className }: { title: string; items: Finding[]
   );
 }
 
-const FEEDBACK = [
-  { key: "yes", label: "Yes, very accurate", reply: "Glad it matches what you remember." },
-  { key: "partial", label: "Partially", reply: "Noted: major Dasha transitions often register internally before external shifts." },
-  { key: "no", label: "Not quite", reply: "Noted: small birth-time variations can shift sub-period emphasis." },
+const RATINGS: { key: Rating; label: string }[] = [
+  { key: "spot_on", label: "Spot on" },
+  { key: "partially", label: "Partially" },
+  { key: "missed", label: "Missed" },
 ];
 
-function LifeMapReport({ report, saved, chartState, label, headingRef, retryChart, actions }: {
+function Checkpoint({ item, saved, rate }: {
+  item: PastValidation;
+  saved?: Rating;
+  rate: (rating: Rating) => Promise<void>;
+}) {
+  const [rating, setRating] = useState(saved);
+  const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+
+  async function choose(next: Rating) {
+    const previous = rating;
+    setRating(next);
+    setStatus("saving");
+    try {
+      await rate(next);
+      setStatus("saved");
+    } catch {
+      setRating(previous);
+      setStatus("error");
+    }
+  }
+
+  return (
+    <article className="border-t border-brass-light/20 pt-8 grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-12">
+      <div className="md:col-span-5">
+        <p className="font-serif-editorial italic text-[15px] text-brass-light">{item.period}</p>
+        <h3 className="mt-2 font-serif-editorial text-2xl sm:text-3xl leading-[1.15] font-normal">{item.title}</h3>
+      </div>
+      <div className="md:col-span-7">
+        <p className="text-[15.5px] leading-[1.75] text-parchment/88 whitespace-pre-line">{item.verdict}</p>
+        <div role="group" aria-label={`How well did this match ${item.period}?`} className="mt-5 flex flex-wrap gap-3">
+          {RATINGS.map((option) => {
+            const selected = rating === option.key;
+            return (
+              <button
+                key={option.key}
+                type="button"
+                onClick={() => choose(option.key)}
+                disabled={status === "saving"}
+                aria-pressed={selected}
+                className={`inline-flex min-h-11 items-center gap-2 px-5 py-2.5 text-[13px] border transition-colors cursor-pointer disabled:cursor-wait ${
+                  selected
+                    ? "bg-brass-light text-obsidian border-brass-light font-medium"
+                    : "bg-transparent text-parchment/85 border-brass-light/35 hover:border-brass-light"
+                }`}
+              >
+                {selected && <span aria-hidden="true">✓</span>}
+                <span>{option.label}</span>
+              </button>
+            );
+          })}
+        </div>
+        <p role="status" className="mt-3 min-h-5 text-[13px] text-parchment/55">
+          {status === "saved" ? "Saved. Thank you." : status === "error" ? "Not saved. Please try again." : ""}
+        </p>
+        <ChartNotesDrawer notes={item.receipts} theme="dark" />
+      </div>
+    </article>
+  );
+}
+
+function LifeMapReport({ report, savedRatings, rate, saved, chartState, label, headingRef, retryChart, actions }: {
   report: PersonCentricFindings;
+  savedRatings: ReportResponse["feedback"];
+  rate: (checkpoint: number, rating: Rating) => Promise<void>;
   saved?: Saved["chart"];
   chartState: "idle" | "loading" | "error";
   label: string;
@@ -309,22 +380,27 @@ function LifeMapReport({ report, saved, chartState, label, headingRef, retryChar
   retryChart: () => void;
   actions: ReactNode;
 }) {
-  const [feedback, setFeedback] = useState("");
   const [upsellClicked, setUpsellClicked] = useState(false);
   const [now] = useState(() => Date.now());
   const chart = saved?.data;
   const houses = chart && houseReadings(chart);
   const phases = chart ? dashaPhases(chart, now) : [];
   const currentPhase = phases.find((p) => p.offset === 0);
-  const previousPhase = phases.find((p) => p.offset < 0);
-  const retro = report.retroactive_check;
-  // The playbook orders timing_outlook from the running Antardasha onwards.
-  const texts: (PhaseText | undefined)[] = phases.map((phase) => {
-    if (phase.offset < 0) return { window: retro.window, focus: retro.likely_theme, receipts: retro.receipts };
-    const outlook = report.timing_outlook[phase.offset];
-    return outlook?.window.includes(phase.antar) ? outlook : undefined;
-  });
-  const moon = chart?.planets.Moon;
+  const present = report.present_chapter;
+  const unlock = upsellClicked ? (
+    <div role="status" className="inline-block border border-brass bg-parchment px-6 py-4 font-serif-editorial italic text-[16px]">
+      The full report is coming soon.
+    </div>
+  ) : (
+    <button
+      type="button"
+      onClick={() => setUpsellClicked(true)}
+      className="inline-flex items-center justify-between gap-5 bg-brass-light hover:bg-brass-hover text-obsidian px-7 py-4 text-[13.5px] font-medium transition-colors cursor-pointer"
+    >
+      <span>Unlock what&rsquo;s ahead</span>
+      <span aria-hidden="true">→</span>
+    </button>
+  );
 
   const chartFallback = (
     <div className="border border-charcoal/15 bg-parchment-deep/60 p-6">
@@ -368,11 +444,6 @@ function LifeMapReport({ report, saved, chartState, label, headingRef, retryChar
             <AstraEmblem className="w-5 h-5 text-brass-light" />
             <span className="font-calligraphic text-2xl tracking-[0.14em]">ASTRA</span>
           </div>
-          {currentPhase && (
-            <div className="font-sanskrit text-[14px] text-brass-light/90">
-              {GRAHAS[currentPhase.maha]?.sanskrit} महादशा · {currentPhase.maha} Period
-            </div>
-          )}
         </div>
 
         <div className={"relative z-10 pt-16 pb-20 sm:pt-24 sm:pb-28 animate-soft-fade " + WRAP}>
@@ -395,20 +466,10 @@ function LifeMapReport({ report, saved, chartState, label, headingRef, retryChar
               <span className="font-serif-editorial italic text-[15px] text-parchment/55">Prepared for</span>
               <span className="font-calligraphic text-2xl">{label}</span>
             </div>
-            {chart && moon && (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 font-serif-editorial text-[16px] text-parchment/80">
-                <span>
-                  {SIGNS_SANSKRIT[chart.lagna.rashi_num - 1]} लग्न · {chart.lagna.rashi} Rising ({chart.lagna.nakshatra})
-                </span>
-                <span className="text-brass-light/50">·</span>
-                <span>Moon in {moon.rashi} ({moon.nakshatra})</span>
-                {currentPhase && (
-                  <>
-                    <span className="text-brass-light/50">·</span>
-                    <span className="text-brass-light italic">{currentPhase.label} ({currentPhase.range})</span>
-                  </>
-                )}
-              </div>
+            {currentPhase && (
+              <p className="font-serif-editorial italic text-[16px] text-brass-light">
+                Current chapter: {currentPhase.range}
+              </p>
             )}
           </div>
 
@@ -423,7 +484,7 @@ function LifeMapReport({ report, saved, chartState, label, headingRef, retryChar
       </header>
 
       <section className={SECTION + " border-b border-charcoal/12"}>
-        <SectionHeading numeral="०१" sanskrit="मूल स्वभाव" label="Core Tension" />
+        <SectionHeading numeral="०१" sanskrit="मूल स्वभाव" label="What Drives You" />
         <div className="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-12 items-start">
           <div className="md:col-span-5">
             <h2 className="font-serif-editorial text-3xl sm:text-4xl leading-[1.12] font-normal">
@@ -439,25 +500,8 @@ function LifeMapReport({ report, saved, chartState, label, headingRef, retryChar
         </div>
       </section>
 
-      <section className={SECTION + " border-b border-charcoal/12 space-y-10"}>
-        <SectionHeading numeral="०२" sanskrit="कालचक्र व कुण्डली" label="Life Rhythm & Structural Balance" />
-        {chart && houses ? (
-          <>
-            <LifeMomentumCurve phases={phases} texts={texts} now={now} />
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-              <StructuralRadarWidget houses={houses} />
-              <NorthIndianKundliWidget
-                houses={houses}
-                lagna={chart.lagna.rashi}
-                shortName={(planet) => GRAHAS[planet].short}
-              />
-            </div>
-          </>
-        ) : chartFallback}
-      </section>
-
       <section className={SECTION + " space-y-12"}>
-        <SectionHeading numeral="०३" sanskrit="शक्ति व चुनौती" label="Strengths & Blind Spots" />
+        <SectionHeading numeral="०२" sanskrit="शक्ति व चुनौती" label="Strengths & Blind Spots" />
         <div className="grid grid-cols-1 md:grid-cols-2 border border-charcoal/15">
           <Findings
             title="Natural Advantages"
@@ -466,110 +510,76 @@ function LifeMapReport({ report, saved, chartState, label, headingRef, retryChar
           />
           <Findings title="Recurring Friction" items={report.blind_spots} className="bg-parchment-deep/65" />
         </div>
-        {houses && <GainsVsRetentionWidget houses={houses} />}
       </section>
 
       <section className="bg-obsidian text-parchment border-y border-brass-light/20">
         <div className={SECTION}>
-          <SectionHeading
-            numeral="०४"
-            sanskrit={previousPhase && previousPhase.sanskrit + " अन्तर्दशा"}
-            label={"Retroactive Check · " + retro.window}
-            theme="dark"
-          />
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-12 items-start">
-            <div className="md:col-span-5">
-              <h2 className="font-serif-editorial text-4xl sm:text-[44px] leading-[1.08] font-normal">
-                Does this <em className="italic text-brass-light">ring true?</em>
-              </h2>
-              <p className="mt-4 font-serif-editorial italic text-[15px] text-parchment/55 leading-relaxed">
-                A calibration check against your previous Antardasha cycle.
-              </p>
-            </div>
-            <div className="md:col-span-7">
-              <p className="text-[15.5px] leading-[1.75] text-parchment/88 whitespace-pre-line">{retro.likely_theme}</p>
-              <div className="mt-7 flex flex-wrap gap-3">
-                {FEEDBACK.map((option) => {
-                  const selected = feedback === option.key;
-                  return (
-                    <button
-                      key={option.key}
-                      type="button"
-                      onClick={() => setFeedback(option.key)}
-                      aria-pressed={selected}
-                      className={`inline-flex items-center gap-2 px-5 py-2.5 text-[13px] border transition-colors cursor-pointer ${
-                        selected
-                          ? "bg-brass-light text-obsidian border-brass-light font-medium"
-                          : "bg-transparent text-parchment/85 border-brass-light/35 hover:border-brass-light"
-                      }`}
-                    >
-                      {selected && <span aria-hidden="true">✓</span>}
-                      <span>{option.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              {feedback && (
-                <p role="status" className="mt-4 font-serif-editorial italic text-[15.5px] text-brass-light">
-                  {FEEDBACK.find((option) => option.key === feedback)?.reply}
-                </p>
-              )}
-              <ChartNotesDrawer notes={retro.receipts} theme="dark" />
-            </div>
+          <SectionHeading numeral="०३" label="Your Past Checkpoints" theme="dark" />
+          <h2 className="font-serif-editorial text-4xl sm:text-[44px] leading-[1.08] font-normal mb-10">
+            Does this <em className="italic text-brass-light">ring true?</em>
+          </h2>
+          <div className="space-y-10">
+            {report.past_validations.map((item, index) => (
+              <Checkpoint
+                key={index}
+                item={item}
+                saved={savedRatings[String(index)]}
+                rate={(rating) => rate(index, rating)}
+              />
+            ))}
           </div>
         </div>
       </section>
 
       <section className={SECTION + " border-b border-charcoal/12"}>
-        <SectionHeading numeral="०५" sanskrit="विंशोत्तरी दशा" label="Dasha & Sub-Period Timeline" />
+        <SectionHeading numeral="०४" label="Right Now" />
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-12 items-start">
+          <div className="md:col-span-5">
+            <h2 className="font-serif-editorial text-3xl sm:text-4xl leading-[1.12] font-normal">
+              <Accented text={present.title} words={2} className="text-brass" />
+            </h2>
+          </div>
+          <div className="md:col-span-7">
+            <p className="text-[15.5px] leading-[1.75] text-charcoal/90 whitespace-pre-line">{present.verdict}</p>
+            <ChartNotesDrawer notes={present.receipts} />
+          </div>
+        </div>
+      </section>
+
+      <section className={SECTION + " border-b border-charcoal/12"}>
+        <SectionHeading numeral="०५" label="Life Chapters" />
         <h2 className="font-serif-editorial text-3xl sm:text-4xl leading-[1.12] font-normal mb-10">
-          The chapters <em className="italic text-brass">ahead.</em>
+          The dates your story <em className="italic text-brass">shifts.</em>
         </h2>
-        {phases.length ? (
-          <DashaTimelineWidget phases={phases} texts={texts} />
-        ) : (
-          report.timing_outlook.map((window, index) => (
-            <div key={index} className="border border-charcoal/15 bg-parchment-deep/55 p-6 mb-4">
-              <h3 className="font-serif-editorial text-2xl mb-3">{window.window}</h3>
-              <p className="text-[14.5px] leading-[1.72]">{window.focus}</p>
-              <p className="mt-3 text-[14.5px] leading-[1.72] text-umber">{window.caution}</p>
-              <ChartNotesDrawer notes={window.receipts} />
-            </div>
-          ))
-        )}
+        {phases.length ? <LifeChapters phases={phases} unlock={unlock} /> : chartFallback}
       </section>
 
       <footer className={SECTION}>
-        <div className="border border-charcoal/18 bg-parchment-deep/75 p-8 sm:p-12 flex flex-col md:flex-row md:items-center justify-between gap-8">
-          <div className="max-w-lg">
-            <p className="font-sanskrit text-[14px] text-brass mb-2">विस्तृत विश्लेषण · Deep-Dive Reports</p>
-            <h2 className="font-serif-editorial text-3xl sm:text-4xl leading-[1.12] font-normal">
-              Go deeper into <em className="italic text-brass">Career, Wealth,</em> or upcoming{" "}
-              <em className="italic text-brass">Transits.</em>
-            </h2>
-            <p className="mt-3 text-[14.5px] leading-[1.7] text-umber">
-              Multi-year timing windows, Saturn &amp; Jupiter transit overlays, and house-by-house strategy built from your chart.
-            </p>
+        <details className="border border-charcoal/18 bg-parchment-deep/50">
+          <summary className="cursor-pointer p-5 font-serif-editorial italic text-[17px] text-brass">
+            Astrological receipts: your chart in detail
+          </summary>
+          <div className="px-5 pb-6 space-y-8">
+            {chart && houses ? (
+              <>
+                <p className="text-[13px] text-umber">
+                  Sidereal zodiac, whole-sign houses, {saved.ayanamsa} ayanamsa.
+                </p>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                  <StructuralRadarWidget houses={houses} />
+                  <NorthIndianKundliWidget
+                    houses={houses}
+                    lagna={chart.lagna.rashi}
+                    shortName={(planet) => GRAHAS[planet].short}
+                  />
+                </div>
+                <GainsVsRetentionWidget houses={houses} />
+              </>
+            ) : chartFallback}
           </div>
-          <div className="shrink-0">
-            {!upsellClicked ? (
-              <button
-                type="button"
-                onClick={() => setUpsellClicked(true)}
-                className="w-full md:w-auto inline-flex items-center justify-between gap-5 bg-brass-light hover:bg-brass-hover text-obsidian px-7 py-4 text-[13.5px] font-medium transition-colors cursor-pointer"
-              >
-                <span>Unlock Full Domain Reports</span>
-                <span aria-hidden="true">→</span>
-              </button>
-            ) : (
-              <div role="status" className="border border-brass bg-parchment px-6 py-4 font-serif-editorial italic text-[16px]">
-                Full domain reports are coming soon.
-              </div>
-            )}
-          </div>
-        </div>
+        </details>
         <div className="mt-10 flex flex-col sm:flex-row items-center justify-between gap-3 font-serif-editorial italic text-[14.5px] text-umber">
-          <span>ASTRA · Sidereal Whole-Sign{saved ? ` · ${saved.ayanamsa} Ayanamsa` : ""}</span>
+          <span>ASTRA</span>
           <span>Natal Overview · Prepared for {label}</span>
         </div>
       </footer>

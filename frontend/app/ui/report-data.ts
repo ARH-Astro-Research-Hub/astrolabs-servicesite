@@ -74,15 +74,7 @@ export type Phase = {
   id: string;
   maha: string;
   antar: string;
-  label: string;
-  sanskrit: string;
   range: string;
-  start: number;
-  end: number;
-  house?: number;
-  rashi?: string;
-  bindus?: number;
-  score?: number;
 };
 
 const monthYear = new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
@@ -95,25 +87,11 @@ export function dashaPhases(chart: Chart, now: number): Phase[] {
     .sort((a, b) => Date.parse(a.antar.start) - Date.parse(b.antar.start));
   const current = all.findIndex(({ antar }) => Date.parse(antar.start) <= now && now < Date.parse(antar.end));
   if (current < 0) return [];
-  return all.slice(Math.max(0, current - 1), current + 3).map(({ maha, antar }, i) => {
-    const planet = chart.planets[antar.planet];
-    const bindus = planet ? chart.sav[planet.rashi_num - 1] : undefined;
-    const start = Date.parse(antar.start);
-    const end = Date.parse(antar.end);
-    return {
-      offset: i - Math.min(1, current),
-      id: maha + "-" + antar.planet + "-" + antar.start,
-      maha,
-      antar: antar.planet,
-      label: maha + " / " + antar.planet,
-      sanskrit: (GRAHAS[maha]?.sanskrit ?? maha) + " · " + (GRAHAS[antar.planet]?.sanskrit ?? antar.planet),
-      range: formatMonth(start) + " – " + formatMonth(end),
-      start,
-      end,
-      house: planet?.house,
-      rashi: planet?.rashi,
-      bindus,
-      score: bindus === undefined ? undefined : binduScore(bindus, chart.sav),
-    };
-  });
+  return all.slice(Math.max(0, current - 1), current + 3).map(({ maha, antar }, i) => ({
+    offset: i - Math.min(1, current),
+    id: maha + "-" + antar.planet + "-" + antar.start,
+    maha,
+    antar: antar.planet,
+    range: formatMonth(Date.parse(antar.start)) + " – " + formatMonth(Date.parse(antar.end)),
+  }));
 }

@@ -1,6 +1,7 @@
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 
-from app.models.entities import Report
+from app.models.entities import Report, ReportFeedback
 
 
 def _matching(profile_id, report_type, input_hash, version):
@@ -33,3 +34,19 @@ def add(session, **values):
     session.flush()
     session.refresh(row)
     return row
+
+
+def ratings(session, report_id) -> dict[int, str]:
+    rows = session.scalars(select(ReportFeedback).where(ReportFeedback.report_id == report_id))
+    return {row.checkpoint: row.rating for row in rows}
+
+
+def save_rating(session, report_id, checkpoint, rating):
+    session.execute(
+        insert(ReportFeedback)
+        .values(report_id=report_id, checkpoint=checkpoint, rating=rating)
+        .on_conflict_do_update(
+            index_elements=["report_id", "checkpoint"],
+            set_={"rating": rating, "updated_at": func.now()},
+        )
+    )

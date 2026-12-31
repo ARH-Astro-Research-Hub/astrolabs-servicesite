@@ -155,14 +155,19 @@ Set `OPENAI_API_KEY` in the private `backend/.env` after runtime usage is approv
 The dossier excludes profile identifiers, labels, birth date and time, and coordinates.
 [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs)
 
-Apply `backend/migrations/005_reports.sql` once before starting this version.
+Apply `backend/migrations/005_reports.sql` and `006_report_feedback.sql` once before starting
+this version.
 
 Send `{"profile_id":"<saved profile UUID>","report_type":"natal_overview"}`
 to `POST /api/v1/reports`. The first request generates and saves the report; later
 requests return the saved one, including after a restart. A new report is generated
 once the running Antardasha has changed. Each finding lists `receipts`, which can only
 be lines of the chart dossier. This checks the cited facts, not the wording of the
-interpretation. Send the same payload with `report_id` to `POST /api/v1/reports/pdf`
+interpretation. Report prose must be free of astrology terms; the server asks for one
+rewrite if any appear, and fails the report if they remain. The free report covers past
+checkpoints and the present, not forecasts. Readers rate each checkpoint with
+`POST /api/v1/reports/feedback` (`checkpoint` from 0, `rating` of `spot_on`, `partially`
+or `missed`). Send the same payload with `report_id` to `POST /api/v1/reports/pdf`
 to download that report. An unknown ID returns 404.
 
 Generation is capped at four per owner and 24 globally in a rolling hour, with at most

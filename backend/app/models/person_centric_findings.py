@@ -14,20 +14,14 @@ class Finding(BaseModel):
     receipts: Receipts
 
 
-class RetroactiveCheck(BaseModel):
+class PastValidation(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    window: str = Field(description="Previous Antardasha dates and Mahadasha / Antardasha lords.")
-    likely_theme: str = Field(description="Two to three sentences about a theme the reader can verify.")
-    receipts: Receipts
-
-
-class TimingWindow(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    window: str = Field(description="Date range and Mahadasha / Antardasha lords.")
-    focus: str = Field(description="What the phase demands and rewards.")
-    caution: str = Field(description="What to avoid during the phase.")
+    period: str = Field(description="Plain-English past time span, e.g. 'Early 2023 to early 2025'.")
+    title: str = Field(description="Short plain-English title for that stretch of life.")
+    verdict: str = Field(
+        description="Two to three sentences about concrete experiences the reader can confirm or reject."
+    )
     receipts: Receipts
 
 
@@ -38,7 +32,7 @@ class PersonCentricFindings(BaseModel):
     core_tension: Finding
     strengths: list[Finding] = Field(min_length=2, max_length=3)
     blind_spots: list[Finding] = Field(min_length=2, max_length=3)
-    retroactive_check: RetroactiveCheck
-    timing_outlook: list[TimingWindow] = Field(
-        min_length=2, max_length=3, description="Current Antardasha and the next one or two, in order."
+    past_validations: list[PastValidation] = Field(
+        min_length=2, max_length=3, description="Past checkpoints, oldest first."
     )
+    present_chapter: Finding = Field(description="What life feels like right now.")
