@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 OPENAI_URL = "https://api.openai.com/v1/responses"
 OPENAI_TIMEOUT = (5, 60)
-MAX_OUTPUT_TOKENS = 3000
+MAX_OUTPUT_TOKENS = 5000
 DEFAULT_REPORT_MODEL = "gpt-6.1-terra"
 REPORT_VERSION = 4
 # One rewrite if technical words reach the readable prose.
