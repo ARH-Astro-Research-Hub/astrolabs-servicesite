@@ -29,3 +29,13 @@ Migration 006, then backend and website together (the page and API shape change 
 - "Unlock what's ahead" only says coming soon; the paid report does not exist.
 - The separate Birth chart, Dasha timeline and Ashtakavarga pages still use technical terms.
 - Deleting a profile or report will also delete its ratings.
+
+## Follow-up: every report failed with HTTP 400 (`fix/report-schema-ref`)
+
+`present_chapter` had a description beside its `$ref`, which OpenAI's strict structured
+output rejects. The mocked provider could not catch it; a schema test now does, and the
+log carries OpenAI's error `code` and `param`. Failed attempts still count towards the
+hourly limit (4 per user); a restart or deploy resets it.
+
+Manual check after deploy: open a Life Map for an existing profile and confirm a report
+appears. Not yet confirmed against the real API.
