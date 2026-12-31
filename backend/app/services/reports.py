@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 from collections import deque
 from concurrent.futures import Future, TimeoutError as FutureTimeout
 from datetime import datetime, time, timezone
@@ -11,9 +12,10 @@ from uuid import UUID
 import requests
 from fastapi import HTTPException
 
+from app.astro_core.longitude import NAKSHATRAS, SIGNS
 from app.models.chart import ChartResponse
 from app.models.person_centric_findings import PersonCentricFindings
-from app.models.report import ReportResponse, ReportType
+from app.models.report import Rating, ReportResponse, ReportType
 from app.repositories import reports as report_repository
 from app.services.dossier import build_chart_dossier, dossier_facts
 
@@ -23,7 +25,9 @@ OPENAI_URL = "https://api.openai.com/v1/responses"
 OPENAI_TIMEOUT = (5, 60)
 MAX_OUTPUT_TOKENS = 3000
 DEFAULT_REPORT_MODEL = "gpt-6.1-terra"
-REPORT_VERSION = 3
+REPORT_VERSION = 4
+# One rewrite if technical words reach the readable prose.
+PROSE_ATTEMPTS = 2
 MAX_IN_FLIGHT = 4
 RATE_WINDOW_SECONDS = 60 * 60
 MAX_OWNER_GENERATIONS = 4
@@ -44,13 +48,51 @@ def _schema(facts: list[str]) -> dict:
     return schema
 
 
+# Names are matched with their capitals, so "under the sun" stays ordinary English.
+_NAMES = (
+    "Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu",
+    "Uranus", "Neptune", "Pluto", "SAV", "BAV", *SIGNS, *NAKSHATRAS,
+)
+_HOUSE = (
+    r"first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|"
+    r"(?:1[0-2]|[1-9])(?:st|nd|rd|th)"
+)
+_TERMS = (
+    r"(?:maha|antar|pratyantar)?dashas?|nakshatras?|lagna|ascendant|ashtakavarga|bindus?|"
+    r"retrograde|transit(?:s|ing|ed)?|H(?:1[0-2]|[1-9])|house (?:1[0-2]|[1-9])|"
+    rf"(?:{_HOUSE})[- ]house"
+)
+JARGON = (
+    re.compile(rf"\b(?:{'|'.join(map(re.escape, _NAMES))})\b"),
+    re.compile(rf"\b(?:{_TERMS})\b", re.IGNORECASE),
+)
+
+
+def jargon_in(document: PersonCentricFindings) -> list[str]:
+    """Technical words found in the prose; receipts are where they belong."""
+
+    def prose(value):
+        if isinstance(value, str):
+            yield value
+        elif isinstance(value, list):
+            for item in value:
+                yield from prose(item)
+        elif isinstance(value, dict):
+            for key, item in value.items():
+                if key != "receipts":
+                    yield from prose(item)
+
+    text = "\n".join(prose(document.model_dump()))
+    return sorted({match.group() for pattern in JARGON for match in pattern.finditer(text)})
+
+
 def cited_receipts(document: PersonCentricFindings) -> list[str]:
     sections = [
         document.core_tension,
         *document.strengths,
         *document.blind_spots,
-        document.retroactive_check,
-        *document.timing_outlook,
+        *document.past_validations,
+        document.present_chapter,
     ]
     return [receipt for section in sections for receipt in section.receipts]
 
@@ -82,35 +124,53 @@ def _generate(key: str, model: str, dossier: str) -> tuple[str, PersonCentricFin
     if model == DEFAULT_REPORT_MODEL or model.startswith(f"{DEFAULT_REPORT_MODEL}-"):
         payload["reasoning"] = {"effort": "low"}
     try:
-        response = requests.post(
-            OPENAI_URL,
-            headers={"Authorization": f"Bearer {key}"},
-            json=payload,
-            timeout=OPENAI_TIMEOUT,
-            allow_redirects=False,
-        )
-        response.raise_for_status()
-        data = response.json()
-        if data["status"] != "completed":
-            raise _failure(502, "OpenAI returned an incomplete report.", "incomplete response")
-        content = []
-        for item in data["output"]:
-            if item["type"] != "message" or item.get("role") != "assistant":
-                continue
-            for part in item["content"]:
-                if part["type"] == "refusal":
-                    raise _failure(502, "OpenAI declined to generate the report.", "refusal")
-                if part["type"] == "output_text":
-                    content.append(part["text"])
-        document = PersonCentricFindings.model_validate_json("".join(content))
-        if not set(cited_receipts(document)) <= set(facts):
-            raise _failure(
-                502, "OpenAI did not return a valid grounded report.", "unknown evidence cited"
+        for _ in range(PROSE_ATTEMPTS):
+            response = requests.post(
+                OPENAI_URL,
+                headers={"Authorization": f"Bearer {key}"},
+                json=payload,
+                timeout=OPENAI_TIMEOUT,
+                allow_redirects=False,
             )
-        resolved_model = data.get("model")
-        if not isinstance(resolved_model, str) or not resolved_model:
-            resolved_model = model
-        return resolved_model, document
+            response.raise_for_status()
+            data = response.json()
+            if data["status"] != "completed":
+                raise _failure(502, "OpenAI returned an incomplete report.", "incomplete response")
+            content = []
+            for item in data["output"]:
+                if item["type"] != "message" or item.get("role") != "assistant":
+                    continue
+                for part in item["content"]:
+                    if part["type"] == "refusal":
+                        raise _failure(502, "OpenAI declined to generate the report.", "refusal")
+                    if part["type"] == "output_text":
+                        content.append(part["text"])
+            draft = "".join(content)
+            document = PersonCentricFindings.model_validate_json(draft)
+            if not set(cited_receipts(document)) <= set(facts):
+                raise _failure(
+                    502, "OpenAI did not return a valid grounded report.", "unknown evidence cited"
+                )
+            words = jargon_in(document)
+            if not words:
+                resolved_model = data.get("model")
+                if not isinstance(resolved_model, str) or not resolved_model:
+                    resolved_model = model
+                return resolved_model, document
+            logger.warning("Report prose used technical words: %s", ", ".join(words))
+            payload = {
+                **payload,
+                "input": [
+                    *payload["input"][:2],
+                    {"role": "assistant", "content": draft},
+                    {
+                        "role": "user",
+                        "content": "Rewrite the report in plain English. These technical words "
+                        f"must not appear outside receipts: {', '.join(words)}.",
+                    },
+                ],
+            }
+        raise _failure(502, "The report could not be written in plain English.", "jargon")
     except requests.Timeout:
         raise _failure(504, "OpenAI timed out.", "timeout") from None
     except requests.HTTPError as exc:
@@ -149,7 +209,7 @@ class ReportGenerator:
 
         if pending is not None:
             try:
-                return pending.result(timeout=sum(OPENAI_TIMEOUT) + 5)
+                return pending.result(timeout=PROSE_ATTEMPTS * sum(OPENAI_TIMEOUT) + 5)
             except FutureTimeout:
                 raise HTTPException(504, "Report generation timed out.") from None
 
@@ -198,8 +258,9 @@ def _antardasha(chart: ChartResponse, moment: datetime) -> datetime | None:
     )
 
 
-def _response(row) -> ReportResponse:
+def _response(row, feedback: dict[int, str] | None = None) -> ReportResponse:
     return ReportResponse(
+        feedback=feedback or {},
         profile_id=row.profile_id,
         report_type=row.report_type,
         model=row.model,
@@ -228,7 +289,7 @@ def get_report(
         with session.begin():
             row = wanted and report_repository.by_id(session, wanted, *identity)
             if row:
-                return _response(row)
+                return _response(row, report_repository.ratings(session, row.id))
         raise HTTPException(404, "This report is unavailable. Generate a new report.")
 
     def saved() -> ReportResponse | None:
@@ -238,7 +299,7 @@ def get_report(
             if row and _antardasha(chart, row.created_at) == _antardasha(
                 chart, datetime.now(timezone.utc)
             ):
-                return _response(row)
+                return _response(row, report_repository.ratings(session, row.id))
         return None
 
     if document := saved():
@@ -263,3 +324,24 @@ def get_report(
             return _response(row)
 
     return report_generator.run(identity, owner, saved, produce)
+
+
+def rate_checkpoint(
+    session,
+    profile_id: UUID,
+    report_type: ReportType,
+    chart: ChartResponse,
+    report_id: UUID,
+    checkpoint: int,
+    rating: Rating,
+) -> None:
+    """The caller must have checked that the profile belongs to the owner."""
+    with session.begin():
+        row = report_repository.by_id(
+            session, report_id, profile_id, report_type, chart.input_hash, REPORT_VERSION
+        )
+        if row is None:
+            raise HTTPException(404, "This report is unavailable. Generate a new report.")
+        if checkpoint >= len(row.document["past_validations"]):
+            raise HTTPException(422, "This report has no such checkpoint.")
+        report_repository.save_rating(session, row.id, checkpoint, rating)

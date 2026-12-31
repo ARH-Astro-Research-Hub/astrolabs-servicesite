@@ -1,8 +1,6 @@
 "use client";
-import { useState, type KeyboardEvent } from "react";
-import { formatMonth, strength, type HouseReading, type Phase } from "./report-data";
-
-export type PhaseText = { window: string; focus: string; caution?: string; receipts: string[] };
+import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { strength, type HouseReading, type Phase } from "./report-data";
 
 const CARD = "border border-charcoal/15";
 
@@ -63,7 +61,7 @@ export function ChartNotesDrawer({ notes, theme = "light" }: { notes: string[]; 
         }`}
         aria-expanded={open}
       >
-        <span>{open ? "Hide chart notes" : "View chart notes"}</span>
+        <span>{open ? "Hide astrological receipts" : "Astrological receipts"}</span>
         <svg
           viewBox="0 0 24 24"
           fill="none"
@@ -117,156 +115,6 @@ const pressable = (label: string, pressed: boolean, select: () => void) => ({
     select();
   },
 });
-
-// Widget 1: score of the sign holding each Antardasha lord.
-export function LifeMomentumCurve({ phases, texts, now }: {
-  phases: Phase[];
-  texts: (PhaseText | undefined)[];
-  now: number;
-}) {
-  const [selectedId, setSelectedId] = useState<string>();
-  const scored = phases.filter((p) => p.score !== undefined);
-  if (scored.length < 2) return null;
-  const active = scored.find((p) => p.id === selectedId) ?? scored.find((p) => p.offset === 0) ?? scored[0];
-  const text = texts[phases.indexOf(active)];
-
-  // 50 (the average sign) sits on the middle guide line.
-  const points = scored.map((phase, i) => ({
-    x: 85 + (i * 555) / (scored.length - 1),
-    y: Math.min(190, Math.max(45, 115 - (phase.score! - 50) * 2.4)),
-  }));
-  const pathD = points
-    .map((pt, i) => {
-      if (i === 0) return `M ${pt.x} ${pt.y}`;
-      const prev = points[i - 1];
-      const half = (pt.x - prev.x) / 2;
-      return `C ${prev.x + half} ${prev.y}, ${pt.x - half} ${pt.y}, ${pt.x} ${pt.y}`;
-    })
-    .join(" ");
-  const areaD = `${pathD} L ${points[points.length - 1].x} 210 L ${points[0].x} 210 Z`;
-
-  const current = scored.findIndex((p) => p.offset === 0);
-  const nowX =
-    current < 0
-      ? undefined
-      : points[current].x +
-        ((now - scored[current].start) / (scored[current].end - scored[current].start)) *
-          ((points[current + 1]?.x ?? 680) - points[current].x);
-  const firstYear = new Date(scored[0].start).getUTCFullYear();
-  const lastYear = new Date(scored[scored.length - 1].end).getUTCFullYear();
-
-  return (
-    <div className={`${CARD} bg-parchment-deep/60 p-6 sm:p-8`}>
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6">
-        <div>
-          <p className="font-sanskrit text-[13px] text-brass">जीवन गति · Rhythm of the Years</p>
-          <h3 className="font-serif-editorial text-2xl sm:text-3xl text-charcoal font-normal mt-0.5">
-            Life Momentum &amp; <em className="italic text-brass">Consolidation</em> ({firstYear}–{lastYear})
-          </h3>
-        </div>
-        <p className="font-serif-editorial italic text-[14px] text-umber">
-          Select a chapter node to inspect its rhythm
-        </p>
-      </div>
-
-      <div className="w-full overflow-x-auto">
-        <svg viewBox="0 0 720 235" className="w-full min-w-[520px] h-auto" role="group" aria-label="Life Momentum Curve">
-          <defs>
-            <linearGradient id="brassAreaGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#8C6F3E" stopOpacity="0.22" />
-              <stop offset="100%" stopColor="#8C6F3E" stopOpacity="0.01" />
-            </linearGradient>
-          </defs>
-
-          {[55, 115, 175].map((y, idx) => (
-            <g key={y}>
-              <line
-                x1="50" y1={y} x2="680" y2={y}
-                stroke="#1A1917" strokeOpacity="0.09"
-                strokeDasharray={idx === 1 ? "3 4" : undefined}
-              />
-              <text x="42" y={y + 4} textAnchor="end" fontSize="10" className="fill-umber italic font-serif-editorial">
-                {["75", "50", "25"][idx]}
-              </text>
-            </g>
-          ))}
-
-          <path d={areaD} fill="url(#brassAreaGrad)" />
-          <path d={pathD} fill="none" stroke="#8C6F3E" strokeWidth="2.2" strokeLinecap="round" />
-
-          {nowX !== undefined && (
-            <>
-              <line
-                x1={nowX} y1="32" x2={nowX} y2="205"
-                stroke="#8C6F3E" strokeWidth="1" strokeDasharray="2 3" strokeOpacity="0.7"
-              />
-              <g transform={`translate(${nowX}, 22)`}>
-                <rect x="-48" y="-11" width="96" height="20" rx="1" fill="#07080B" />
-                <text x="0" y="2.5" textAnchor="middle" fontSize="10" className="fill-brass-light font-sans-warm">
-                  Now · {formatMonth(now)}
-                </text>
-              </g>
-            </>
-          )}
-
-          {scored.map((phase, idx) => {
-            const pt = points[idx];
-            const isSelected = phase.id === active.id;
-            const tone = isSelected ? "fill-charcoal font-semibold" : "fill-umber";
-            return (
-              <g
-                key={phase.id}
-                className="cursor-pointer"
-                {...pressable(`${phase.label}, ${phase.range}, score ${phase.score}`, isSelected, () =>
-                  setSelectedId(phase.id),
-                )}
-              >
-                {isSelected && <circle cx={pt.x} cy={pt.y} r="13" fill="#8C6F3E" fillOpacity="0.16" />}
-                <circle
-                  cx={pt.x} cy={pt.y} r={isSelected ? 6.5 : 5}
-                  fill={isSelected ? "#07080B" : "#F3EDE2"} stroke="#8C6F3E" strokeWidth="2"
-                />
-                <text x={pt.x} y={pt.y - 14} textAnchor="middle" fontSize="12" className={`${tone} font-serif-editorial`}>
-                  {phase.score}
-                </text>
-                <text x={pt.x} y="220" textAnchor="middle" fontSize="12.5" className={`${tone} font-serif-editorial`}>
-                  {phase.label}
-                </text>
-                <text x={pt.x} y="233" textAnchor="middle" fontSize="10" className="fill-brass font-sans-warm">
-                  {new Date(phase.start).getUTCFullYear()}–{new Date(phase.end).getUTCFullYear()}
-                </text>
-              </g>
-            );
-          })}
-        </svg>
-      </div>
-
-      <div className="mt-6 pt-5 border-t border-charcoal/12 flex flex-col sm:flex-row sm:items-baseline justify-between gap-4">
-        <div>
-          <div className="flex flex-wrap items-baseline gap-2.5">
-            <span className="font-serif-editorial text-xl text-charcoal">{active.label}</span>
-            <span className="font-serif-editorial italic text-brass text-[16px]">
-              — {active.antar} in House {active.house}, {active.rashi}
-            </span>
-          </div>
-          <p className="mt-1.5 text-[14px] leading-relaxed text-umber max-w-2xl">
-            {text?.focus ?? "This report has no written outlook for this period."}
-          </p>
-        </div>
-        <div className="shrink-0 text-left sm:text-right">
-          <div className="font-serif-editorial text-3xl text-brass leading-none">
-            {active.score}
-            <span className="text-base text-umber">/100</span>
-          </div>
-          <div className="text-[12px] text-umber mt-1">{active.range}</div>
-        </div>
-      </div>
-      <p className="mt-4 font-serif-editorial italic text-[13.5px] text-umber">
-        Score: SAV bindus of the sign holding the sub-period lord, where 50 is the average sign.
-      </p>
-    </div>
-  );
-}
 
 // Widget 2: six-axis SAV balance with an all-houses view.
 const AXES = [
@@ -558,84 +406,44 @@ export function GainsVsRetentionWidget({ houses }: { houses: HouseReading[] }) {
   );
 }
 
-// Widget 5: Antardashas drawn in proportion to their length.
-export function DashaTimelineWidget({ phases, texts }: { phases: Phase[]; texts: (PhaseText | undefined)[] }) {
-  const [activeId, setActiveId] = useState<string>();
-  const total = phases.reduce((sum, p) => sum + p.end - p.start, 0);
-  const active = phases.find((p) => p.id === activeId) ?? phases.find((p) => p.offset === 0) ?? phases[0];
-  const text = texts[phases.indexOf(active)];
+const CHAPTER_NAMES: Record<string, string> = {
+  "-1": "Last chapter",
+  "0": "Where you are now",
+  "1": "Next chapter",
+  "2": "After that",
+};
 
+// Widget 4: chapter dates in plain English. What lies ahead stays locked.
+export function LifeChapters({ phases, unlock }: { phases: Phase[]; unlock: ReactNode }) {
   return (
-    <div>
-      <div className="w-full overflow-x-auto">
-        <div className="flex w-full min-w-[520px] border border-charcoal/20 overflow-hidden bg-parchment-deep">
-          {phases.map((phase) => {
-            const isSelected = phase.id === active.id;
-            return (
-              <button
-                key={phase.id}
-                type="button"
-                onClick={() => setActiveId(phase.id)}
-                aria-pressed={isSelected}
-                style={{ flex: `${(phase.end - phase.start) / total} 1 0%` }}
-                className={`relative min-w-[96px] py-4 px-2 sm:px-3 text-left transition-colors border-r last:border-r-0 border-charcoal/15 cursor-pointer ${
-                  isSelected ? "bg-obsidian text-parchment" : "bg-parchment-deep/60 text-charcoal hover:bg-parchment-deep"
-                }`}
-              >
-                <div className={`font-sanskrit text-[11px] truncate ${isSelected ? "text-brass-light" : "text-brass"}`}>
-                  {phase.sanskrit}
-                </div>
-                <div className="font-serif-editorial text-[15px] sm:text-[17px] leading-tight truncate mt-0.5">
-                  {phase.label}
-                </div>
-                <div className={`text-[11px] mt-1 truncate ${isSelected ? "text-parchment/65" : "text-umber"}`}>
-                  {phase.range}
-                </div>
-                {phase.offset === 0 && (
-                  <span className="absolute top-1.5 right-2 w-1.5 h-1.5 rounded-full bg-brass-light" />
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="mt-6 border border-charcoal/15 bg-parchment-deep/55 p-6 sm:p-8">
-        <div className="flex flex-wrap items-baseline justify-between gap-2 pb-5 mb-6 border-b border-charcoal/12">
-          <div>
-            <span className="font-sanskrit text-[14px] text-brass mr-2.5">{active.sanskrit}</span>
-            <span className="font-serif-editorial text-2xl sm:text-3xl text-charcoal">{active.label}</span>
-            {active.offset === 0 && (
-              <span className="ml-3 font-serif-editorial italic text-[14px] text-brass">· Current Chapter</span>
-            )}
-          </div>
-          <span className="font-serif-editorial italic text-[16px] text-umber">{active.range}</span>
-        </div>
-
-        {text ? (
-          <>
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 sm:gap-8">
-              <div className={text.caution ? "md:col-span-7" : "md:col-span-12"}>
-                <div className="font-serif-editorial italic text-[15px] text-brass mb-2">
-                  {active.offset < 0 ? "Looking Back" : "Primary Focus"}
-                </div>
-                <p className="text-[14.5px] leading-[1.72] text-charcoal/90 whitespace-pre-line">{text.focus}</p>
-              </div>
-              {text.caution && (
-                <div className="md:col-span-5 md:border-l md:border-charcoal/12 md:pl-7">
-                  <div className="font-serif-editorial italic text-[15px] text-umber mb-2">What to Watch</div>
-                  <p className="text-[14.5px] leading-[1.72] text-umber whitespace-pre-line">{text.caution}</p>
-                </div>
-              )}
-            </div>
-            <ChartNotesDrawer key={active.id} notes={[text.window, ...text.receipts]} />
-          </>
-        ) : (
-          <p className="text-[14.5px] leading-[1.72] text-umber">
-            This report has no written outlook for this period.
-          </p>
-        )}
-      </div>
-    </div>
+    <>
+      <ol className="list-none m-0 p-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-charcoal/15">
+        {phases.map((phase) => {
+          const current = phase.offset === 0;
+          return (
+            <li
+              key={phase.id}
+              aria-current={current ? "step" : undefined}
+              className={`p-5 border-b sm:border-r last:border-b-0 border-charcoal/15 ${
+                current ? "bg-obsidian text-parchment" : "bg-parchment-deep/55 text-charcoal"
+              }`}
+            >
+              <p className={`font-serif-editorial italic text-[14px] ${current ? "text-brass-light" : "text-brass"}`}>
+                {CHAPTER_NAMES[String(phase.offset)]}
+              </p>
+              <p className="mt-1 font-serif-editorial text-[19px] leading-snug">{phase.range}</p>
+              <p className={`mt-2 text-[13px] ${current ? "text-parchment/70" : "text-umber"}`}>
+                {phase.offset < 0 ? "Behind you" : current ? "In progress" : "Reading locked"}
+              </p>
+              <ChartNotesDrawer
+                notes={[`${phase.maha} Mahadasha / ${phase.antar} Antardasha`]}
+                theme={current ? "dark" : "light"}
+              />
+            </li>
+          );
+        })}
+      </ol>
+      <div className="mt-6">{unlock}</div>
+    </>
   );
 }

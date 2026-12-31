@@ -89,11 +89,13 @@ def build_chart_dossier(chart: ChartData, reference_date: date | None = None) ->
         key=lambda period: period.end,
         default=None,
     )
-    previous_antar = max(
+    # Those that ended within the transit lookback, or at least the latest one.
+    ended = sorted(
         ((sub, parent) for sub, parent in antardashas if sub.end <= instant),
         key=lambda pair: pair[0].end,
-        default=None,
     )
+    recent = [pair for pair in ended if (instant - pair[0].end).days <= 4 * 365]
+    past_antardashas = recent or ended[-1:]
 
     def active(periods: list[DashaPeriod]) -> DashaPeriod | None:
         return next(
@@ -110,28 +112,18 @@ def build_chart_dossier(chart: ChartData, reference_date: date | None = None) ->
     maha = active(mahadashas)
     antar = active(maha.sub_periods) if maha else None
     pratyantar = active(antar.sub_periods) if antar else None
-    upcoming = sorted(
-        ((sub, parent) for sub, parent in antardashas if sub.start > instant),
-        key=lambda pair: pair[0].start,
-    )[:2]
-    previous = (
-        f"{previous_antar[1].planet} / {describe(previous_antar[0])}"
-        if previous_antar
-        else "Unavailable"
-    )
     lines.extend([
         "",
         HEADINGS[2],
         f"Reference date: {readable_date(day)}",
         f"Previous Mahadasha: {describe(previous_maha)}",
-        f"Previous Antardasha (Mahadasha / Antardasha): {previous}",
+        *(
+            f"Past Antardasha (Mahadasha / Antardasha): {parent.planet} / {describe(sub)}"
+            for sub, parent in past_antardashas
+        ),
         f"Current Mahadasha: {describe(maha)}",
         f"Current Antardasha: {describe(antar)}",
         f"Current Pratyantardasha: {describe(pratyantar)}",
-        *(
-            f"Next Antardasha (Mahadasha / Antardasha): {parent.planet} / {describe(sub)}"
-            for sub, parent in upcoming
-        ),
     ])
 
     sav = []
