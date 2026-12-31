@@ -35,4 +35,5 @@ class PersonCentricFindings(BaseModel):
     past_validations: list[PastValidation] = Field(
         min_length=2, max_length=3, description="Past checkpoints, oldest first."
     )
-    present_chapter: Finding = Field(description="What life feels like right now.")
+    # No Field(description=...) here: OpenAI rejects keywords beside a "$ref".
+    present_chapter: Finding

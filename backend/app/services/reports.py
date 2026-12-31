@@ -102,6 +102,15 @@ def _failure(status: int, detail: str, reason: str) -> HTTPException:
     return HTTPException(status, detail)
 
 
+def _error_code(response) -> str:
+    """OpenAI's short error identifiers. Its message is not logged, as it can quote input."""
+    try:
+        error = response.json()["error"]
+        return "".join(f" {name}={str(error[name])[:80]}" for name in ("code", "param") if error.get(name))
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return ""
+
+
 def _generate(key: str, model: str, dossier: str) -> tuple[str, PersonCentricFindings]:
     facts = dossier_facts(dossier)
     payload = {
@@ -179,7 +188,9 @@ def _generate(key: str, model: str, dossier: str) -> tuple[str, PersonCentricFin
             raise _failure(
                 503, "OpenAI is temporarily unavailable for reports.", "HTTP 429"
             ) from None
-        raise _failure(502, "OpenAI could not generate the report.", f"HTTP {status}") from None
+        raise _failure(
+            502, "OpenAI could not generate the report.", f"HTTP {status}{_error_code(exc.response)}"
+        ) from None
     except (requests.RequestException, KeyError, TypeError, ValueError, AttributeError) as exc:
         # The exception text can quote the report, so only its type is logged.
         raise _failure(

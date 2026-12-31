@@ -231,6 +231,38 @@ def test_provider_failures_are_logged_and_sanitized(monkeypatch, chart, caplog, 
     assert "Report generation failed" in caplog.text and "secret" not in caplog.text
 
 
+def test_schema_has_nothing_beside_a_ref():
+    """OpenAI's strict mode answers HTTP 400 to any keyword next to "$ref"."""
+
+    def nodes(value):
+        if isinstance(value, dict):
+            yield value
+            value = list(value.values())
+        if isinstance(value, list):
+            for item in value:
+                yield from nodes(item)
+
+    references = [node for node in nodes(reports._schema(["fact"])) if "$ref" in node]
+    assert references and all(list(node) == ["$ref"] for node in references)
+
+
+def test_rejected_request_logs_the_error_code_but_not_the_message(monkeypatch, chart, caplog):
+    def post(url, **kwargs):
+        response = Response()
+        response.status_code = 400
+        response._content = json.dumps({"error": {
+            "message": "secret echo", "code": "invalid_json_schema", "param": "text.format.schema",
+        }}).encode()
+        raise HTTPError("secret echo", response=response)
+
+    monkeypatch.setattr(reports.requests, "post", post)
+    with pytest.raises(HTTPException) as error:
+        reports._generate("test-key", "test-model", build_chart_dossier(chart.data))
+    assert error.value.status_code == 502
+    assert "HTTP 400 code=invalid_json_schema param=text.format.schema" in caplog.text
+    assert "secret" not in caplog.text
+
+
 def test_concurrent_requests_share_one_generation_and_the_owner_limit(monkeypatch):
     waiting = Event()
 
